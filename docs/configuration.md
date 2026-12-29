@@ -186,15 +186,17 @@ top to bottom, and `column_width` units into each column.
 | `column_gap` | `14` | Between columns, which can become a tenth narrower for it |
 | `margin` | `2.5` | Around everything, in percent of the panel's shorter side |
 | `text`, `caption`, `big`, `title` | `18`, `15`, `40`, `17` | Height of the lines. A large number shrinks if its column is too narrow |
-| `shrink`, `grow` | `80`, `130` | Percent of these sizes that the text of the pages can have. It gets smaller if that saves a screen, and larger if there is room on every page. All pages have the same size, and the header stays as it is. `100` and `100` keep the sizes above |
+| `shrink`, `grow` | `80`, `130` | Percent of these sizes that the text of the pages can have. It gets smaller if that saves a screen, and larger if there is room on every page. All pages have the same size. The header only gets smaller, when its two sides do not fit on one line. `100` and `100` keep the sizes above |
 | `min_text` | `12` | Pixels; the smallest text |
 | `item_gap`, `item_spread` | `4`, `40` | Between items, and by how much that can grow to fill a page. Around a QR code, it grows as far as there is room |
 | `bar`, `chart`, `chart_line`, `strip` | `6`, `40`, `2`, `3` | Height of a bar, a chart, its line and the strip below the header |
 | `round_bars` | `yes` | Whether bars have round ends |
 
-The header takes two lines as soon as the title and the status do not fit together, and
-one line again when they have fitted for five seconds. When the header changes height,
-the program fits the pages again immediately. While the header height and the set of
+Digits in the header all have one width, so that a clock is as wide at any time. When the
+title and the status do not fit on one line, the header gets smaller, as far as `shrink`
+allows, and takes two lines only if that is not enough. It does so at once, and returns
+to its size and to one line when they have fitted for five seconds. When the header
+changes height, the program fits the pages again immediately. While the header height and the set of
 items stay the same, the text gets smaller at once, but larger only after a larger size
 has fitted for five seconds, and then only as large as fitted during all of that time.
 This keeps a changing transfer rate from resizing every page on each update.
