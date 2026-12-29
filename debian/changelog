@@ -1,3 +1,18 @@
+mini-display (1.0.1) trixie; urgency=medium
+
+  * The header returns to one line, a row to one line and the text to its
+    size when shorter values fit again. Text gets smaller at once, and larger
+    after a larger size has fitted for five seconds.
+  * A short round bar leaves nothing on the screen when its value falls to 0.
+  * A settings file can start with a byte order mark.
+  * `--send` finds the socket on OpenWrt, in `/var/run/mini-display`.
+  * JSON with names of more than 200 bytes no longer takes much memory: those
+    values are left out.
+  * A `scale` or `offset` that is no number is refused with a message.
+  * Charts keep their period: one of 5 minutes took about 5.5.
+
+ -- HackingGate <i@hackinggate.com>  Tue, 29 Dec 2026 19:52:10 +0900
+
 mini-display (1.0.0) trixie; urgency=medium
 
   * First public version, under the Apache License 2.0.
