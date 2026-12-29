@@ -88,6 +88,8 @@ impl Config {
         let file: Arc<str> = name.into();
         let mut start = self.entries.len();
         let mut section = String::new();
+        // Some editors start a file with a byte order mark.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         for (no, line) in text.lines().enumerate() {
             let line = line.trim();
             let place = Some(Place { file: file.clone(), line: no + 1 });
@@ -749,6 +751,15 @@ mod tests {
         assert_eq!((c.get("ui", "scale"), c.errors()), (None, 1));
         assert_eq!((c.get("ui", "font"), c.required("ui", "font")), (None, Some("x")));
         assert_eq!(c.list("ui", "pages"), ["a", "b"]);
+    }
+
+    /// A byte order mark is no part of the first section's name.
+    #[test]
+    fn skips_a_byte_order_mark() {
+        let mut c = Config::silent();
+        c.parse("a", "\u{feff}[ui]\nfont = 1\n");
+        assert_eq!(c.get("ui", "font"), Some("1"));
+        assert!(c.mistakes().is_empty());
     }
 
     #[test]
