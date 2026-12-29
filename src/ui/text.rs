@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::files::Dirs;
 use crate::icons::{Icon, Icons, Pen};
 use crate::process;
-use harfrust::{Buffer, Direction, ShapeOptions, ShaperFont};
+use harfrust::{Buffer, Direction, Feature, ShapeOptions, ShaperFont};
 use skrifa::{DrawMemory, Font, GlyphId, ScalerFont};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -418,9 +418,9 @@ impl Fonts {
         &sizes[step][style as usize]
     }
 
-    /// The height in the header, which has the same sizes on each page.
-    pub fn usual_height(&self, style: Style) -> i32 {
-        self.size(self.usual.get(), style).line
+    /// The height with the sizes of some number, as in the header.
+    pub fn height_at(&self, step: usize, style: Style) -> i32 {
+        self.size(step, style).line
     }
 
     pub fn height(&self, style: Style) -> i32 {
@@ -435,7 +435,7 @@ impl Fonts {
     /// How wide digits would be in bold at some size.
     pub fn bold_width(&self, text: &str, px: i32) -> i32 {
         let (mut glyphs, mut x) = (Vec::new(), 0.0);
-        shape(&self.bold, Source::Main, px as f32, text, 0, &mut x, &mut glyphs);
+        shape(&self.bold, Source::Main, px as f32, text, 0, (&mut x, &mut glyphs), false);
         x.ceil() as i32
     }
 
@@ -510,7 +510,9 @@ impl Fonts {
             if source == Source::Icon {
                 self.place_icons(size.px, part, start, &mut x, &mut glyphs);
             } else if let Some(font) = self.font(source, &size.font) {
-                shape(&font, source, size.px, part, start, &mut x, &mut glyphs);
+                // A clock in the header is as wide at any time.
+                let even = style == Style::Title;
+                shape(&font, source, size.px, part, start, (&mut x, &mut glyphs), even);
             }
             start = end;
         }
@@ -678,8 +680,8 @@ fn shape(
     px: f32,
     text: &str,
     at: usize,
-    x: &mut f32,
-    glyphs: &mut Vec<Glyph>,
+    (x, glyphs): (&mut f32, &mut Vec<Glyph>),
+    even_digits: bool,
 ) {
     let mut buffer = Buffer::new();
     buffer.push_str(text);
@@ -688,7 +690,9 @@ fn shape(
         buffer.set_direction(Direction::LeftToRight);
     }
     let shaper = ShaperFont::new(font).with_scale((px * UNITS) as i32);
-    if harfrust::shape(&shaper, &mut buffer, ShapeOptions::new()).is_err() {
+    // Fonts without digits of one width keep their own.
+    let even: Vec<Feature> = "tnum".parse().into_iter().filter(|_| even_digits).collect();
+    if harfrust::shape(&shaper, &mut buffer, ShapeOptions::new().features(&even)).is_err() {
         return;
     }
     for (info, place) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {

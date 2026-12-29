@@ -113,8 +113,9 @@ pub struct Ui {
     fit: Option<Fit>,
     width: i32,
     height: i32,
-    /// When the right side of the header last had no room beside a title.
-    stacked_at: Option<Instant>,
+    /// How little room the header has, and when it last had so little: so many
+    /// sizes below the usual one, or one more than there are for two lines.
+    tight: (usize, Instant),
     screens: Vec<Screen>,
     current: usize,
     /// The page to show as soon as it has something to show.
@@ -159,7 +160,7 @@ impl Ui {
             fit: None,
             width,
             height,
-            stacked_at: None,
+            tight: (0, Instant::now()),
             screens: Vec::new(),
             current: 0,
             awaited: None,
@@ -199,7 +200,6 @@ impl Ui {
     /// Lays everything out again with the values of this moment.
     pub fn refresh(&mut self, m: &Metrics) {
         let titles: Vec<_> = (0..self.setup.pages.len()).map(|i| self.left_text(i, m)).collect();
-        let widths: Vec<_> = titles.iter().map(|t| self.fonts.width(t, Style::Title)).collect();
         self.left_text(self.screens.get(self.current).map_or(0, |s| s.page), m);
         let top = self.geometry.top;
         let right = if top.header { self.setup.status_right.as_str() } else { "" };
@@ -211,19 +211,38 @@ impl Ui {
             metrics: m,
             view: &self.view,
             status_stacked: false,
+            header_step: self.usual,
             steps: &self.steps,
             step: self.usual,
         };
         // The title of every page has room beside the right side, or none has.
-        let widest = widths.iter().copied().max().unwrap_or(0);
-        let right_width = self.fonts.width(&self.view.expand(m, right).0, Style::Title);
+        // Smaller letters come before a second line.
         let gap = layout.title_gap();
         let area = self.geometry.area.w;
-        if right_width > 0 && widest + gap + right_width > area {
-            self.stacked_at = Some(Instant::now());
+        let status = self.view.expand(m, right).0;
+        let widths = |step: usize| -> Vec<i32> {
+            self.fonts.use_step(step);
+            titles.iter().map(|t| self.fonts.width(t, Style::Title)).collect()
+        };
+        let fits = |step: usize| {
+            let widest = widths(step).into_iter().max().unwrap_or(0);
+            let right = self.fonts.width(&status, Style::Title);
+            right == 0 || widest + gap + right <= area
+        };
+        let two_lines = self.usual + 1;
+        let wanted = (0..two_lines).find(|tight| fits(self.usual - tight)).unwrap_or(two_lines);
+        // Less room counts at once, and more when it has been there for a while.
+        if wanted >= self.tight.0 {
+            self.tight = (wanted, Instant::now());
+        } else if self.tight.1.elapsed() >= SETTLE {
+            self.tight.0 = wanted;
         }
-        // Two lines at once, and one again when both have fitted for a while.
-        layout.status_stacked = self.stacked_at.is_some_and(|at| at.elapsed() < SETTLE);
+        layout.status_stacked = self.tight.0 == two_lines;
+        // On two lines it has the usual size.
+        layout.header_step =
+            if layout.status_stacked { self.usual } else { self.usual - self.tight.0 };
+        let widths = widths(layout.header_step);
+        self.fonts.use_step(self.usual);
         let body_top = self.geometry.area.y + layout.body_top();
         if body_top != self.body_top {
             self.fit = None;
@@ -241,6 +260,7 @@ impl Ui {
             self.awaited = None;
         }
 
+        self.fonts.use_step(layout.header_step);
         let status = layout.status(right);
         let room = area - if layout.status_stacked { 0 } else { status.width + gap };
         let page = self.screens.get(self.current).map_or(0, |s| s.page);
@@ -250,6 +270,7 @@ impl Ui {
             self.header.push(layout.title(title, room.max(1)));
             self.header.extend(status.elements);
         }
+        self.fonts.use_step(self.usual);
         if top.strip {
             self.header.extend(layout.strip(&self.screens, self.current));
         }
@@ -724,6 +745,37 @@ mod tests {
         assert_eq!(height(0), height(1));
     }
 
+    /// The header is the same at any time of the day: a clock with wide digits
+    /// does not move it, and it gets a little smaller before it takes two lines.
+    #[test]
+    fn keeps_the_header_on_one_line() {
+        let mut config = defaults();
+        config.parse(
+            "test",
+            "[ui]\nlanguage = en\nfont_fallback =\n\
+             status_right = [{internet.icon} ][{battery.number} ]{t}",
+        );
+        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
+        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
+        let mut ui =
+            Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
+        let m = Metrics::default();
+        demo(&m, 1, true);
+        m.icon("internet.icon", "net-cable");
+        m.icon("battery.number", &crate::icons::numbered(100., false));
+        let show = |ui: &mut Ui, time: &str| {
+            m.text("t", time);
+            ui.refresh(&m);
+            assert_eq!(ui.problems().count(), 0, "{time}");
+            (ui.tight.0, ui.body_top)
+        };
+        let first = show(&mut ui, "11:11");
+        assert!(first.0 <= ui.usual, "on two lines");
+        for time in ["04:44", "20:21", "00:00", "11:11"] {
+            assert_eq!(show(&mut ui, time), first, "{time}");
+        }
+    }
+
     #[test]
     fn restores_the_page_after_charging() {
         let mut config = defaults();
@@ -743,15 +795,17 @@ mod tests {
             m.icon("battery.number", &crate::icons::numbered(percent, charging));
             ui.refresh(&m);
             assert_eq!(ui.problems().count(), 0);
-            (ui.body_top, ui.screens[0].elements.last().unwrap().area.h, ui.page_count())
+            let text = ui.screens[0].elements.last().unwrap().area.h;
+            (ui.tight.0, ui.body_top, text, ui.page_count())
         };
         let full = show(&mut ui, 100., false);
         assert_eq!(show(&mut ui, 99., false), full);
-        let stacked = show(&mut ui, 99., true);
-        assert!(stacked.0 > full.0);
+        // The sign of charging is wider: the header has less room.
+        let charging = show(&mut ui, 100., true);
+        assert!(charging.0 > full.0);
         // The header does not jump back at once, and the page follows it.
-        assert_eq!(show(&mut ui, 100., false), stacked);
-        *ui.stacked_at.as_mut().unwrap() -= Duration::from_secs(10);
+        assert_eq!(show(&mut ui, 100., false), charging);
+        ui.tight.1 -= Duration::from_secs(10);
         assert_eq!(show(&mut ui, 100., false), full);
     }
 

@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// How long there has to be room before text gets larger or the header returns to
-/// one line. Less room counts at once.
+/// its size and to one line. Less room counts at once.
 pub(super) const SETTLE: Duration = Duration::from_secs(5);
 
 /// The header is a line of the title and room around it, and so is the strip.
@@ -191,6 +191,8 @@ pub struct Layout<'a> {
     pub view: &'a View,
     /// The right side of the header is below the title.
     pub status_stacked: bool,
+    /// The number of the sizes that the header has.
+    pub header_step: usize,
     /// The sizes that the text of the pages can have.
     pub steps: &'a [Geometry],
     /// The number of the one in `geometry`.
@@ -535,7 +537,7 @@ impl Layout<'_> {
             return 0;
         }
         let lines = if self.status_stacked { 2 } else { 1 };
-        self.fonts.usual_height(Style::Title) * lines
+        self.fonts.height_at(self.header_step, Style::Title) * lines
     }
 
     /// Room between the title and the right side.
