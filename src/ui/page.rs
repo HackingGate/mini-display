@@ -113,9 +113,6 @@ pub struct Item {
     /// Shown only while all its metrics have values.
     pub optional: bool,
     pub args: Vec<String>,
-    /// The value has a line of its own in the sizes from this number on; stays so
-    /// once needed.
-    pub stacked_from: usize,
     pub history: Option<History>,
     pub range: Range,
     pub options: Options,
@@ -303,16 +300,7 @@ impl Item {
             let every = Duration::from_secs_f64(seconds);
             History { samples: [None; CHART_POINTS], every, at: None }
         });
-        Ok(Item {
-            kind,
-            optional,
-            args,
-            stacked_from: usize::MAX,
-            history,
-            range,
-            options,
-            code: None,
-        })
+        Ok(Item { kind, optional, args, history, range, options, code: None })
     }
 
     pub fn arg(&self, i: usize) -> &str {

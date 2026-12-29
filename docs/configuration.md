@@ -192,6 +192,12 @@ top to bottom, and `column_width` units into each column.
 | `bar`, `chart`, `chart_line`, `strip` | `6`, `40`, `2`, `3` | Height of a bar, a chart, its line and the strip below the header |
 | `round_bars` | `yes` | Whether bars have round ends |
 
+The header returns to one line as soon as the title and status fit together. When the
+header changes height, the program fits the pages again immediately. While the header
+height and the set of items stay the same, larger text must fit for five seconds before
+the program uses it. This keeps a changing transfer rate from resizing every page
+on each update.
+
 ## Themes
 
 A theme is a file such as `/etc/mini-display/themes/mine.ini` with any of the sections `[ui]`,

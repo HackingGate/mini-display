@@ -11,6 +11,7 @@ use crate::metrics::Metrics;
 use crate::words::{BIT_RATES, Words};
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 /// The header is a line of the title and room around it, and so is the strip.
 const HEADER_ROOM: f64 = 5.0;
@@ -209,6 +210,8 @@ struct Trial {
 pub struct Fit {
     /// Which items of each page are shown.
     shown: Vec<Vec<bool>>,
+    /// Since when a larger size has fitted on every refresh.
+    pub(super) grow_since: Option<Instant>,
     step: usize,
     screens: usize,
     lines: usize,
@@ -285,7 +288,7 @@ impl Layout<'_> {
         alert.then_some(self.colors.alert).or_else(by_value).or(item.options.color)
     }
 
-    fn cell(&self, item: &mut Item, w: i32, room: i32, left: i32) -> Cell {
+    fn cell(&self, item: &mut Item, w: i32, room: i32, left: i32, lines: &mut usize) -> Cell {
         let g = self.geometry;
         let alert = self.is_alert(item);
         let (c, own, options) = (self.colors, self.tint(item, alert), item.options);
@@ -319,11 +322,11 @@ impl Layout<'_> {
             }
             Kind::Row => {
                 let value = text(1);
-                self.row(item, &value, w, value_tint, to)
+                self.row(item, &value, w, value_tint, to, lines)
             }
             Kind::Bar => {
                 let value = self.expand(&format!("{{{}}}", item.arg(1))).0;
-                let y = self.row(item, &value, w, value_tint, to) + g.px(2.0, 1);
+                let y = self.row(item, &value, w, value_tint, to, lines) + g.px(2.0, 1);
                 let h = g.px(options.height.unwrap_or(g.measures.bar), 4);
                 let ends = if g.measures.round_bars { Shape::Pill } else { Shape::Rect };
                 to.push(shape(y, h, c.track, ends.clone()));
@@ -339,7 +342,7 @@ impl Layout<'_> {
             Kind::Bars => {
                 let mut y = 0;
                 if !item.arg(0).is_empty() {
-                    y = self.row(item, "", w, value_tint, to) + g.px(2.0, 1);
+                    y = self.row(item, "", w, value_tint, to, lines) + g.px(2.0, 1);
                 }
                 let h = g.px(options.height.unwrap_or(g.measures.chart), 8);
                 let names = self.metrics.matching(item.arg(1));
@@ -407,7 +410,7 @@ impl Layout<'_> {
                 let mut y = 0;
                 if !item.arg(0).is_empty() {
                     let value = self.expand(&format!("{{{}}}", item.arg(1))).0;
-                    y = self.row(item, &value, w, value_tint, to) + g.px(2.0, 1);
+                    y = self.row(item, &value, w, value_tint, to, lines) + g.px(2.0, 1);
                 }
                 let h = g.px(options.height.unwrap_or(g.measures.chart), 20);
                 to.push(shape(y + h - 1, 1, c.line, Shape::Rect));
@@ -479,15 +482,22 @@ impl Layout<'_> {
 
     /// A caption on the left and a value on the right, or below when both do not
     /// fit. Returns the height.
-    fn row(&self, item: &mut Item, value: &str, w: i32, tint: Tint, to: &mut Vec<Element>) -> i32 {
+    fn row(
+        &self,
+        item: &Item,
+        value: &str,
+        w: i32,
+        tint: Tint,
+        to: &mut Vec<Element>,
+        lines: &mut usize,
+    ) -> i32 {
         let (c, fonts) = (self.colors, self.fonts);
         let caption = self.expand(item.arg(0)).0;
         let left = fonts.line(&caption, Style::Small);
         let right = fonts.line(value, Style::Body);
         if left.width + self.geometry.px(6.0, 3) + right.width > w {
-            item.stacked_from = item.stacked_from.min(self.step);
-        }
-        if self.step >= item.stacked_from {
+            // Count the extra line only in the trial that needs it.
+            *lines += 1;
             let y = self.block(to, &caption, (Style::Small, Align::Left), 0, w, c.caption);
             let line = self.scroll(value, Style::Body, y, w, tint);
             if let Some(line) = line.filter(|_| item.options.scroll) {
@@ -597,27 +607,42 @@ impl Layout<'_> {
             if any { shown } else { Vec::new() }
         });
         let shown: Vec<Vec<bool>> = shown.collect();
-        let found = self.fitting(pages, &shown, fit.take());
+        let mut grow_since = None;
+        let found = self.fitting(pages, &shown, fit.take(), &mut grow_since);
         self.fonts.use_step(self.step);
         let Trial { step, screens, lines, faults, .. } = found;
-        *fit = Some(Fit { shown, step, screens, lines, faults });
+        *fit = Some(Fit { shown, step, screens, lines, faults, grow_since });
         let all = pages.iter().zip(found.pages).enumerate();
         all.flat_map(|(i, (page, columns))| self.arrange(i, page, step, columns)).collect()
     }
 
     /// The pages with the text that suits them, which is the largest with which
-    /// they need the fewest screens. It is the same on all of them. As long as they
-    /// have the same items it gets no larger again, because values change all the
-    /// time.
-    fn fitting(&self, pages: &mut [Page], shown: &[Vec<bool>], last: Option<Fit>) -> Trial {
+    /// they need the fewest screens. Shrink immediately, but wait for room to
+    /// last before growing so a changing rate cannot resize every page each tick.
+    fn fitting(
+        &self,
+        pages: &mut [Page],
+        shown: &[Vec<bool>],
+        last: Option<Fit>,
+        grow_since: &mut Option<Instant>,
+    ) -> Trial {
         let mut most = self.steps.len() - 1;
         if let Some(fit) = last.filter(|fit| fit.shown == shown) {
             let same = self.attempt(pages, shown, fit.step);
             let is_as_good = same.lines <= fit.lines && same.faults <= fit.faults;
             if same.screens == fit.screens && is_as_good {
-                return Trial { lines: fit.lines, faults: fit.faults, ..same };
-            }
-            if same.screens >= fit.screens {
+                let can_grow = fit.step < most && {
+                    let next = self.attempt(pages, shown, fit.step + 1);
+                    next.screens <= same.screens
+                        && (fit.step < self.step
+                            || (next.lines <= same.lines && next.faults <= same.faults))
+                };
+                let since = fit.grow_since.unwrap_or_else(Instant::now);
+                if !can_grow || since.elapsed() < Duration::from_secs(5) {
+                    *grow_since = can_grow.then_some(since);
+                    return Trial { lines: fit.lines, faults: fit.faults, ..same };
+                }
+            } else if same.screens >= fit.screens {
                 most = fit.step;
             }
         }
@@ -660,7 +685,7 @@ impl Layout<'_> {
             let codes = items.iter().filter(|(item, _)| item.kind == Kind::Code).count() as i32;
             let mut left = room;
             for (item, cell) in items.iter_mut().filter(|(item, _)| item.kind != Kind::Code) {
-                let made = at.cell(item, w, room, room);
+                let made = at.cell(item, w, room, room, &mut trial.lines);
                 left -= made.h + gap_after(made.kind, gap);
                 *cell = Some(made);
             }
@@ -668,8 +693,7 @@ impl Layout<'_> {
             left = if count > 1 && left > 0 { room } else { left / codes.max(1) - gap };
             let mut cells = Vec::new();
             for (item, cell) in items {
-                let cell = cell.unwrap_or_else(|| at.cell(item, w, room, left));
-                trial.lines += usize::from(item.stacked_from <= step);
+                let cell = cell.unwrap_or_else(|| at.cell(item, w, room, left, &mut trial.lines));
                 trial.lines += cell.elements.iter().map(Element::lines).sum::<usize>();
                 cells.extend(pieces(cell, room));
             }

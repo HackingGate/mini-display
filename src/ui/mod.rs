@@ -113,7 +113,6 @@ pub struct Ui {
     fit: Option<Fit>,
     width: i32,
     height: i32,
-    status_stacked: bool,
     screens: Vec<Screen>,
     current: usize,
     /// The page to show as soon as it has something to show.
@@ -158,7 +157,6 @@ impl Ui {
             fit: None,
             width,
             height,
-            status_stacked: false,
             screens: Vec::new(),
             current: 0,
             awaited: None,
@@ -209,7 +207,7 @@ impl Ui {
             limits: &self.setup.limits,
             metrics: m,
             view: &self.view,
-            status_stacked: self.status_stacked,
+            status_stacked: false,
             steps: &self.steps,
             step: self.usual,
         };
@@ -218,9 +216,11 @@ impl Ui {
         let right_width = self.fonts.width(&self.view.expand(m, right).0, Style::Title);
         let gap = layout.title_gap();
         let area = self.geometry.area.w;
-        if right_width > 0 && widest + gap + right_width > area {
-            layout.status_stacked = true;
-            self.status_stacked = true;
+        layout.status_stacked = right_width > 0 && widest + gap + right_width > area;
+        let body_top = self.geometry.area.y + layout.body_top();
+        if body_top != self.body_top {
+            self.fit = None;
+            self.body_top = body_top;
         }
 
         let kept = self.screens.get(self.current).map_or((0, 0), |s| (s.page, s.part));
@@ -235,7 +235,7 @@ impl Ui {
         }
 
         let status = layout.status(right);
-        let room = area - if self.status_stacked { 0 } else { status.width + gap };
+        let room = area - if layout.status_stacked { 0 } else { status.width + gap };
         let page = self.screens.get(self.current).map_or(0, |s| s.page);
         let title = titles.get(page).map_or("", String::as_str);
         self.header.clear();
@@ -246,7 +246,6 @@ impl Ui {
         if top.strip {
             self.header.extend(layout.strip(&self.screens, self.current));
         }
-        self.body_top = self.geometry.area.y + layout.body_top();
 
         self.problems.clear();
         if !top.header {
@@ -696,6 +695,66 @@ mod tests {
         assert_eq!(height(0), height(1));
     }
 
+    #[test]
+    fn restores_the_page_after_charging() {
+        let mut config = defaults();
+        config.parse(
+            "test",
+            "[ui]\nlanguage = en\nfont_fallback =\n\
+             status_right = [{internet.icon} ][{battery.number} ]18:50",
+        );
+        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
+        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
+        let mut ui =
+            Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
+        let m = Metrics::default();
+        demo(&m, 1, true);
+        m.icon("internet.icon", "net-cable");
+        let mut show = |percent, charging| {
+            m.icon("battery.number", &crate::icons::numbered(percent, charging));
+            ui.refresh(&m);
+            assert_eq!(ui.problems().count(), 0);
+            (ui.body_top, ui.screens[0].elements.last().unwrap().area.h, ui.page_count())
+        };
+        let full = show(100., false);
+        assert_eq!(show(99., false), full);
+        assert!(show(99., true).0 > full.0);
+        assert_eq!(show(100., false), full);
+    }
+
+    #[test]
+    fn restores_a_row_when_the_value_fits_again() {
+        let page = "[ui]\npages = one\n[layout]\nshrink = 100\ngrow = 100\n\
+                    [page.one]\nitem = row | Network | {x}";
+        let (mut ui, m) = changed(page, (172, 320));
+        let mut position = |name| {
+            m.text("x", name);
+            ui.refresh(&m);
+            ui.screens[0].elements.last().unwrap().area.y
+        };
+        let above = position("Local");
+        assert!(position("Conference Room Guest Network") > above);
+        assert_eq!(position("Local"), above);
+    }
+
+    #[test]
+    fn restores_text_across_pages_after_a_long_network_name() {
+        let (mut ui, m) = changed("[ui]\nstatus_right = 18:50", (172, 320));
+        demo(&m, 1, true);
+        let height = |ui: &mut Ui| {
+            ui.refresh(&m);
+            ui.screens[0].elements.last().unwrap().area.h
+        };
+        let initial = height(&mut ui);
+        m.text("wifi.ssid", "Conference Room Guest Network");
+        let small = height(&mut ui);
+        assert!(small < initial);
+        m.text("wifi.ssid", "Example Net");
+        assert_eq!(height(&mut ui), small);
+        *ui.fit.as_mut().unwrap().grow_since.as_mut().unwrap() -= Duration::from_secs(10);
+        assert_eq!(height(&mut ui), initial);
+    }
+
     /// The text of a page does not change its size with every value.
     #[test]
     fn keeps_the_size_of_text() {
@@ -712,6 +771,11 @@ mod tests {
         for x in ["0 bps", "123.45 Mbps now", "1 bps"] {
             assert_eq!(height(x), long, "{x}");
         }
+        // A sustained improvement allows the text to grow again.
+        let since = ui.fit.as_mut().unwrap().grow_since.as_mut().unwrap();
+        *since -= Duration::from_secs(10);
+        ui.refresh(&m);
+        assert_eq!(ui.screens[0].elements.last().unwrap().area.h, short);
     }
 
     /// In each language, on panels of many shapes: no page needs more screens
