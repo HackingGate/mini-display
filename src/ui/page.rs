@@ -361,7 +361,9 @@ impl Item {
         let Some(h) = &mut self.history else { return };
         let time = Instant::now();
         if now || h.at.is_none_or(|at| time >= at) {
-            h.at = Some(time + h.every);
+            // From when it was due, not from now, which is always a little later.
+            let next = h.at.filter(|_| !now).map(|at| at + h.every);
+            h.at = Some(next.filter(|next| *next > time).unwrap_or(time + h.every));
             h.samples.rotate_left(1);
             h.samples[CHART_POINTS - 1] = self.args.get(1).and_then(|key| m.num(key));
         }
