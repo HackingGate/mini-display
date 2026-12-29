@@ -332,6 +332,10 @@ impl Layout<'_> {
                 let mut lit = shape(y, h, own.unwrap_or(c.bar), ends);
                 lit.area.w = (f64::from(w) * place) as i32;
                 if lit.area.w > 0 {
+                    // A round one is never narrower than a circle.
+                    if g.measures.round_bars {
+                        lit.area.w = lit.area.w.max(h);
+                    }
                     to.push(lit);
                 }
                 y + h

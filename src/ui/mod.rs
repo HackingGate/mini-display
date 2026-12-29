@@ -449,6 +449,26 @@ mod tests {
         changed("[page.big]\nitem = big | {icon:down} | net.rx_rate\nitem = text | {net.ip}", size)
     }
 
+    /// A short round bar leaves nothing behind when it is gone.
+    #[test]
+    fn paints_no_leftovers_of_a_short_bar() {
+        let page = "[ui]\npages = one\n[page.one]\nitem = bar | CPU | cpu.percent";
+        let size = (172, 320);
+        let (mut ui, m) = changed(page, size);
+        let mut out = Memory::new(size);
+        for percent in [2., 0., 1., 50., 1., 0.] {
+            m.number("cpu.percent", percent, 0, "%");
+            ui.refresh(&m);
+            ui.draw(&mut out).unwrap();
+            let mut fresh = Memory::new(size);
+            let painter = Painter::new(ui.setup.colors.background);
+            let used = std::mem::replace(&mut ui.painter, painter);
+            ui.draw(&mut fresh).unwrap();
+            ui.painter = used;
+            assert!(out.pixels == fresh.pixels, "{percent} %");
+        }
+    }
+
     /// What is painted piece by piece is what painting it all at once gives.
     #[test]
     fn paints_no_leftovers() {
