@@ -20,7 +20,7 @@ use crate::live::Chart;
 use crate::look::Look;
 use crate::metrics::Metrics;
 use draw::{Element, Layer, Painter};
-use layout::{Fit, Geometry, Layout, Screen, Top};
+use layout::{Fit, Geometry, Layout, SETTLE, Screen, Top};
 use limits::Limits;
 use page::{Item, Page};
 use std::collections::BTreeSet;
@@ -113,6 +113,8 @@ pub struct Ui {
     fit: Option<Fit>,
     width: i32,
     height: i32,
+    /// When the right side of the header last had no room beside a title.
+    stacked_at: Option<Instant>,
     screens: Vec<Screen>,
     current: usize,
     /// The page to show as soon as it has something to show.
@@ -157,6 +159,7 @@ impl Ui {
             fit: None,
             width,
             height,
+            stacked_at: None,
             screens: Vec::new(),
             current: 0,
             awaited: None,
@@ -216,7 +219,11 @@ impl Ui {
         let right_width = self.fonts.width(&self.view.expand(m, right).0, Style::Title);
         let gap = layout.title_gap();
         let area = self.geometry.area.w;
-        layout.status_stacked = right_width > 0 && widest + gap + right_width > area;
+        if right_width > 0 && widest + gap + right_width > area {
+            self.stacked_at = Some(Instant::now());
+        }
+        // Two lines at once, and one again when both have fitted for a while.
+        layout.status_stacked = self.stacked_at.is_some_and(|at| at.elapsed() < SETTLE);
         let body_top = self.geometry.area.y + layout.body_top();
         if body_top != self.body_top {
             self.fit = None;
@@ -551,7 +558,9 @@ mod tests {
     #[test]
     fn large_numbers_fit_their_column() {
         let height = |columns: &str| {
-            let page = format!("[ui]\npages = one\n[page.one]\n{columns}\nitem = big | | x");
+            let page = format!(
+                "[ui]\npages = one\n[layout]\nshrink = 100\n[page.one]\n{columns}\nitem = big | | x"
+            );
             changed(&page, (172, 320)).0.fonts.height(Style::Big)
         };
         assert!(height("columns = 3") < height("columns = 1"));
@@ -710,16 +719,20 @@ mod tests {
         let m = Metrics::default();
         demo(&m, 1, true);
         m.icon("internet.icon", "net-cable");
-        let mut show = |percent, charging| {
+        let show = |ui: &mut Ui, percent, charging| {
             m.icon("battery.number", &crate::icons::numbered(percent, charging));
             ui.refresh(&m);
             assert_eq!(ui.problems().count(), 0);
             (ui.body_top, ui.screens[0].elements.last().unwrap().area.h, ui.page_count())
         };
-        let full = show(100., false);
-        assert_eq!(show(99., false), full);
-        assert!(show(99., true).0 > full.0);
-        assert_eq!(show(100., false), full);
+        let full = show(&mut ui, 100., false);
+        assert_eq!(show(&mut ui, 99., false), full);
+        let stacked = show(&mut ui, 99., true);
+        assert!(stacked.0 > full.0);
+        // The header does not jump back at once, and the page follows it.
+        assert_eq!(show(&mut ui, 100., false), stacked);
+        *ui.stacked_at.as_mut().unwrap() -= Duration::from_secs(10);
+        assert_eq!(show(&mut ui, 100., false), full);
     }
 
     #[test]
@@ -751,7 +764,7 @@ mod tests {
         assert!(small < initial);
         m.text("wifi.ssid", "Example Net");
         assert_eq!(height(&mut ui), small);
-        *ui.fit.as_mut().unwrap().grow_since.as_mut().unwrap() -= Duration::from_secs(10);
+        ui.fit.as_mut().unwrap().grow.as_mut().unwrap().1 -= Duration::from_secs(10);
         assert_eq!(height(&mut ui), initial);
     }
 
@@ -772,10 +785,42 @@ mod tests {
             assert_eq!(height(x), long, "{x}");
         }
         // A sustained improvement allows the text to grow again.
-        let since = ui.fit.as_mut().unwrap().grow_since.as_mut().unwrap();
-        *since -= Duration::from_secs(10);
+        ui.fit.as_mut().unwrap().grow.as_mut().unwrap().1 -= Duration::from_secs(10);
         ui.refresh(&m);
         assert_eq!(ui.screens[0].elements.last().unwrap().area.h, short);
+    }
+
+    /// Text grows to the size that had room during all of the wait, not to one
+    /// that only the value of that moment allows.
+    #[test]
+    fn grows_to_the_size_that_fitted_all_the_time() {
+        let page = "[ui]\npages = one\n[page.one]\nitem = row | Speed | {x}";
+        let (long, medium, short) = ("8".repeat(13), "8".repeat(11), "8".repeat(5));
+        let show = |ui: &mut Ui, m: &Metrics, x: &str| {
+            m.text("x", x);
+            ui.refresh(m);
+            ui.screens[0].elements.last().unwrap().area.h
+        };
+        let alone = |x: &str| {
+            let (mut ui, m) = changed(page, (172, 320));
+            show(&mut ui, &m, x)
+        };
+        let sizes = [alone(&long), alone(&medium), alone(&short)];
+        assert!(sizes[0] < sizes[1] && sizes[1] < sizes[2], "{sizes:?}");
+        let (mut ui, m) = changed(page, (172, 320));
+        let wait = |ui: &mut Ui| {
+            ui.fit.as_mut().unwrap().grow.as_mut().unwrap().1 -= Duration::from_secs(10);
+        };
+        assert_eq!(show(&mut ui, &m, &long), sizes[0]);
+        assert_eq!(show(&mut ui, &m, &short), sizes[0]);
+        assert_eq!(show(&mut ui, &m, &medium), sizes[0]);
+        wait(&mut ui);
+        assert_eq!(show(&mut ui, &m, &short), sizes[1]);
+        // More than that takes a wait of its own.
+        assert_eq!(show(&mut ui, &m, &short), sizes[1]);
+        wait(&mut ui);
+        assert_eq!(show(&mut ui, &m, &short), sizes[2]);
+        assert!(ui.fit.as_ref().unwrap().grow.is_none());
     }
 
     /// In each language, on panels of many shapes: no page needs more screens
@@ -869,7 +914,9 @@ mod tests {
         // A code takes the room that the others leave, and what it cannot use is above,
         // between and below, and not all at the end.
         let places = |length: usize, more: &str, size| {
-            let page = format!("[ui]\npages = one\n[page.one]\nitem = qr | {{x}}\n{more}");
+            let page = format!(
+                "[ui]\npages = one\n[layout]\nshrink = 100\n[page.one]\nitem = qr | {{x}}\n{more}"
+            );
             let (mut ui, m) = changed(&page, size);
             m.text("x", &"x".repeat(length));
             ui.refresh(&m);

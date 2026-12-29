@@ -13,6 +13,10 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// How long there has to be room before text gets larger or the header returns to
+/// one line. Less room counts at once.
+pub(super) const SETTLE: Duration = Duration::from_secs(5);
+
 /// The header is a line of the title and room around it, and so is the strip.
 const HEADER_ROOM: f64 = 5.0;
 const STRIP_ROOM: f64 = 7.0;
@@ -210,8 +214,8 @@ struct Trial {
 pub struct Fit {
     /// Which items of each page are shown.
     shown: Vec<Vec<bool>>,
-    /// Since when a larger size has fitted on every refresh.
-    pub(super) grow_since: Option<Instant>,
+    /// The largest size that has been as good on every refresh since then.
+    pub(super) grow: Option<(usize, Instant)>,
     step: usize,
     screens: usize,
     lines: usize,
@@ -607,51 +611,53 @@ impl Layout<'_> {
             if any { shown } else { Vec::new() }
         });
         let shown: Vec<Vec<bool>> = shown.collect();
-        let mut grow_since = None;
-        let found = self.fitting(pages, &shown, fit.take(), &mut grow_since);
+        let (found, grow) = self.fitting(pages, &shown, fit.take());
         self.fonts.use_step(self.step);
         let Trial { step, screens, lines, faults, .. } = found;
-        *fit = Some(Fit { shown, step, screens, lines, faults, grow_since });
+        *fit = Some(Fit { shown, step, screens, lines, faults, grow });
         let all = pages.iter().zip(found.pages).enumerate();
         all.flat_map(|(i, (page, columns))| self.arrange(i, page, step, columns)).collect()
     }
 
     /// The pages with the text that suits them, which is the largest with which
-    /// they need the fewest screens. Shrink immediately, but wait for room to
-    /// last before growing so a changing rate cannot resize every page each tick.
+    /// they need the fewest screens, and a larger size that is waited for. With
+    /// the same items the text gets smaller at once, but larger only when that
+    /// size has been as good for a while: values change all the time.
     fn fitting(
         &self,
         pages: &mut [Page],
         shown: &[Vec<bool>],
         last: Option<Fit>,
-        grow_since: &mut Option<Instant>,
-    ) -> Trial {
+    ) -> (Trial, Option<(usize, Instant)>) {
         let mut most = self.steps.len() - 1;
         if let Some(fit) = last.filter(|fit| fit.shown == shown) {
             let same = self.attempt(pages, shown, fit.step);
-            let is_as_good = same.lines <= fit.lines && same.faults <= fit.faults;
-            if same.screens == fit.screens && is_as_good {
-                let can_grow = fit.step < most && {
-                    let next = self.attempt(pages, shown, fit.step + 1);
-                    next.screens <= same.screens
-                        && (fit.step < self.step
-                            || (next.lines <= same.lines && next.faults <= same.faults))
+            let is_fewer = same.screens < fit.screens;
+            let is_same =
+                same.screens == fit.screens && same.lines <= fit.lines && same.faults <= fit.faults;
+            if is_fewer || is_same {
+                let (to, since) = fit.grow.unwrap_or((most, Instant::now()));
+                let larger = self.larger(pages, shown, &same, to, fit.grow.is_some());
+                // What it is compared with stays, so that it does not get stricter
+                // each time a value is short.
+                let held = |same| match is_fewer {
+                    true => same,
+                    false => Trial { lines: fit.lines, faults: fit.faults, ..same },
                 };
-                let since = fit.grow_since.unwrap_or_else(Instant::now);
-                if !can_grow || since.elapsed() < Duration::from_secs(5) {
-                    *grow_since = can_grow.then_some(since);
-                    return Trial { lines: fit.lines, faults: fit.faults, ..same };
-                }
-            } else if same.screens >= fit.screens {
-                most = fit.step;
+                return match larger {
+                    Some(larger) if since.elapsed() >= SETTLE => (larger, None),
+                    Some(larger) => (held(same), Some((larger.step, since))),
+                    None => (held(same), None),
+                };
             }
+            most = fit.step;
         }
         let mut best = self.attempt(pages, shown, self.step.min(most));
         let least = self.attempt(pages, shown, 0);
         if least.screens < best.screens {
             let fewest = least.screens;
             let mut between = (1..best.step).rev().map(|step| self.attempt(pages, shown, step));
-            return between.find(|trial| trial.screens <= fewest).unwrap_or(least);
+            return (between.find(|trial| trial.screens <= fewest).unwrap_or(least), None);
         }
         for step in best.step + 1..=most {
             let larger = self.attempt(pages, shown, step);
@@ -663,7 +669,26 @@ impl Layout<'_> {
             }
             best = larger;
         }
-        best
+        (best, None)
+    }
+
+    /// The largest size above that of `same`, up to `to`, with which the pages
+    /// are as good. One that was `found` before is tried first.
+    fn larger(
+        &self,
+        pages: &mut [Page],
+        shown: &[Vec<bool>],
+        same: &Trial,
+        to: usize,
+        found: bool,
+    ) -> Option<Trial> {
+        // Up to the usual size, the text is only smaller to save screens.
+        let fits = |trial: &Trial| {
+            let is_clean = trial.lines <= same.lines && trial.faults <= same.faults;
+            trial.screens <= same.screens && (trial.step <= self.step || is_clean)
+        };
+        let mut larger = (same.step + 1..=to).map(|step| self.attempt(pages, shown, step));
+        if found { larger.rfind(fits) } else { larger.take_while(fits).last() }
     }
 
     /// The pages with the text of some step, not yet in their places.

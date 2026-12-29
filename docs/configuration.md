@@ -192,11 +192,12 @@ top to bottom, and `column_width` units into each column.
 | `bar`, `chart`, `chart_line`, `strip` | `6`, `40`, `2`, `3` | Height of a bar, a chart, its line and the strip below the header |
 | `round_bars` | `yes` | Whether bars have round ends |
 
-The header returns to one line as soon as the title and status fit together. When the
-header changes height, the program fits the pages again immediately. While the header
-height and the set of items stay the same, larger text must fit for five seconds before
-the program uses it. This keeps a changing transfer rate from resizing every page
-on each update.
+The header takes two lines as soon as the title and the status do not fit together, and
+one line again when they have fitted for five seconds. When the header changes height,
+the program fits the pages again immediately. While the header height and the set of
+items stay the same, the text gets smaller at once, but larger only after a larger size
+has fitted for five seconds, and then only as large as fitted during all of that time.
+This keeps a changing transfer rate from resizing every page on each update.
 
 ## Themes
 
