@@ -1,0 +1,133 @@
+# What enforces which principle in this repository.
+# https://github.com/HackingGate/uphold
+#
+# One entry per rule that already fires. `rule` is an id from
+# policy/principles.toml, from a set it inherits, or from
+# .pre-commit-config.yaml; `uphold check` refuses an entry whose rule is gone.
+
+# Compiles with warnings as errors, then renders every page at every panel size.
+[[enforce]]
+principle = "fail-fast"
+rule = "build-and-test"
+
+[[enforce]]
+principle = "least-privilege"
+rule = "prevent-public-push"
+
+[[enforce]]
+principle = "least-privilege"
+rule = "workflow-declares-permissions"
+
+[[enforce]]
+principle = "least-privilege"
+rule = "uphold-supply-chain-staged"
+
+[[enforce]]
+principle = "least-privilege"
+rule = "uphold-supply-chain"
+
+[[enforce]]
+principle = "complete-mediation"
+rule = "prevent-ai-author"
+
+[[enforce]]
+principle = "complete-mediation"
+rule = "prevent-author-mismatch"
+
+[[enforce]]
+principle = "complete-mediation"
+rule = "no-local-merge"
+
+[[enforce]]
+principle = "complete-mediation"
+rule = "no-merge-commit"
+
+[[enforce]]
+principle = "least-astonishment"
+rule = "prevent-unusual-unicode"
+
+[[enforce]]
+principle = "least-astonishment"
+rule = "prevent-unusual-unicode-in-files"
+
+[[enforce]]
+principle = "high-cohesion-low-coupling"
+rule = "no-task-tracker-references"
+
+[[enforce]]
+principle = "high-cohesion-low-coupling"
+rule = "no-task-tracker-references-in-code"
+
+[[enforce]]
+principle = "single-authoritative-source"
+rule = "no-status-source-metadata"
+
+# A board's needs stay outside, so that this works on any machine.
+[[enforce]]
+principle = "high-cohesion-low-coupling"
+rule = "no-board-in-generic-code"
+
+# An example names nobody whom the owner of a machine did not choose.
+[[enforce]]
+principle = "data-minimization"
+rule = "no-outside-service"
+
+[[enforce]]
+principle = "data-minimization"
+rule = "no-private-repo-names"
+
+# Cargo refuses crates that need each other.
+[[enforce]]
+principle = "acyclic-dependencies"
+rule = "build-and-test"
+
+# Its tests fill the control socket with clients, and give pictures to a program that
+# takes none: the first are refused, the second is started again.
+[[enforce]]
+principle = "backpressure"
+rule = "build-and-test"
+
+# `--locked` compares Cargo.lock with what follows from Cargo.toml. Nothing compares
+# docs/pages.png, which depends on the fonts of the machine that draws it.
+[[enforce]]
+principle = "reproducible-derived-state"
+rule = "build-and-test"
+
+[[enforce]]
+principle = "chestertons-fence"
+rule = "removed-function-named"
+
+[[enforce]]
+principle = "compromise-recording"
+rule = "no-local-merge"
+
+[[enforce]]
+principle = "deprecation-discipline"
+rule = "no-stale-hook-pins"
+
+# A pin that could not be compared is told apart from one that is right.
+[[enforce]]
+principle = "explicit-unknown"
+rule = "no-stale-hook-pins"
+
+# Names the owner to push to, and refuses all others.
+[[enforce]]
+principle = "fail-safe-defaults"
+rule = "prevent-public-push"
+
+[[enforce]]
+principle = "minimize-attack-surface"
+rule = "workflow-declares-permissions"
+
+# What the uphold-review App, or any reviewer given the output of
+# `uphold_check.py --review --print`, judges beyond the rules above.
+[review]
+include_domains = [
+  "architecture",
+  "data",
+  "evolution",
+  "performance",
+  "reliability",
+  "security",
+  "testing",
+]

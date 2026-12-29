@@ -1,0 +1,4 @@
+# For `cargo fuzz`, which needs options that only nightly Rust has.
+[tools]
+"cargo:cargo-fuzz" = "latest"
+rust = "nightly"

@@ -1,0 +1,47 @@
+# What hooks have to refuse, and to accept. `uphold probe` runs each of them on both.
+timeout_seconds = 120
+
+[[probe]]
+id = "uphold-scan"
+path = "data/probe.ini"
+refuses = "[metric.x]\ncommand = ping -c 1 2606:4700:4700::1111\n"
+allows = "[metric.x]\ncommand = ping -c 1 2001:db8::1\n"
+expect = "no-outside-service"
+
+[[probe]]
+id = "uphold-scan"
+path = "docs/examples/probe.ini"
+refuses = "[metric.x]\ncommand = curl -s https://weather.test.no/now\n"
+allows = "[metric.x]\ncommand = curl -s https://weather.example/now\n"
+expect = "no-outside-service"
+
+[[probe]]
+id = "uphold-scan"
+path = "docs/probe.md"
+refuses = "| Key | Meaning |\n|---|---|\n| `a` | The same |\n"
+allows = "| Key | Meaning |\n|---|---|\n| `a` | The size of the text |\n"
+expect = "name-it-in-every-row"
+
+[[probe]]
+id = "trailing-whitespace"
+path = "docs/probe.md"
+refuses = "a line with a space at its end \n"
+allows = "a line without one\n"
+
+[[probe]]
+id = "end-of-file-fixer"
+path = "docs/probe.md"
+refuses = "a last line that does not end"
+allows = "a last line that ends\n"
+
+[[probe]]
+id = "check-yaml"
+path = "probe.yaml"
+refuses = "a: [1\n"
+allows = "a: [1]\n"
+
+[[probe]]
+id = "taplo-format"
+path = "probe.toml"
+refuses = "a   =   1\n"
+allows = "a = 1\n"

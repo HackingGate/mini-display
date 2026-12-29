@@ -1,0 +1,15 @@
+/target/
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/vendor/
+/.cargo/
+/debian/cargo/
+/debian/.debhelper/
+/debian/files
+/debian/mini-display/
+/debian/*.substvars
+/debian/*.log
+/debian/debhelper-build-stamp
+__pycache__/
+/debian/mini-display.service

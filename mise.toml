@@ -1,0 +1,8 @@
+# Tools for the hooks in .pre-commit-config.yaml. The daemon itself builds with
+# the Rust that the distribution or rustup provides.
+[tools]
+prek = "latest"
+# uphold refuses any other gitleaks version, so this is a pin, not a floor.
+"aqua:gitleaks/gitleaks" = "8.30.1"
+"aqua:google/osv-scanner" = "latest"
+"aqua:zizmorcore/zizmor" = "latest"

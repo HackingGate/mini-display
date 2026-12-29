@@ -1,0 +1,60 @@
+# American spelling, checked by typos (https://github.com/crate-ci/typos).
+[default]
+locale = "en-us"
+# The regular expression in policy/principles.toml that matches a name under
+# example, letter by letter.
+# And "ab*ba", a glob in a test of src/files.rs.
+extend-ignore-re = ['exampl\(\?:', 'ab\*ba']
+
+[default.extend-identifiers]
+# The Linux Generic USB Display protocol and its driver.
+GUD = "GUD"
+gud = "gud"
+# A netlink attribute and an MQTT client program.
+RTA_OIF = "RTA_OIF"
+mosquitto_sub = "mosquitto_sub"
+
+# Tests that give the program a wrong or a German word on purpose.
+[type.fixture]
+extend-glob = ["mistakes.ini", "program.rs"]
+
+[type.fixture.extend-words]
+comand = "comand"
+pluged = "pluged"
+scren = "scren"
+
+[type.pagetest]
+extend-glob = ["page.rs"]
+
+[type.pagetest.extend-words]
+# A German title in a test of translated texts.
+titel = "titel"
+
+[files]
+# Hidden files are tracked too: workflows, hook configuration, agent settings.
+ignore-hidden = false
+# Static files, read by neither the hook nor a rewrite: signing keys, the fonts
+# and their license, the license texts, the released changelog, and the
+# translations, whose English texts are keys that src/words.rs looks up.
+extend-exclude = [
+  ".git/",
+  "*.lock",
+  "openwrt/keys/",
+  "data/fonts/",
+  "data/lang/",
+  "LICENSE",
+  "debian/copyright",
+  "debian/changelog",
+]
+
+# git hands the commit-msg hook the file before cleaning it: its own `#` lines,
+# and under `git commit -v` the diff below the scissors line, are not the message.
+[type.commit-message]
+extend-glob = ["COMMIT_EDITMSG", "MERGE_MSG"]
+extend-ignore-re = ["(?s)# -+ >8 -+\n.*", "(?m)^#.*$"]
+
+# The old names of two renamed tests: the unnamed-removal guard requires the
+# commit message that renames them to name them.
+[type.commit-message.extend-identifiers]
+colours_the_battery = "colours_the_battery"
+default_colours_stay = "default_colours_stay"

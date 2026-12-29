@@ -1,0 +1,26 @@
+[package]
+name = "mini-display-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+mini-display = { path = ".." }
+
+[[bin]]
+name = "kernel_and_files"
+path = "fuzz_targets/kernel_and_files.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "pages"
+path = "fuzz_targets/pages.rs"
+test = false
+doc = false
+
+[workspace]

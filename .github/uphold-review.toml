@@ -1,0 +1,2 @@
+# Settings of the uphold-review App. Version bumps get its rules, not its review.
+gate_alone_authors = ["dependabot[bot]"]

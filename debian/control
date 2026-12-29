@@ -1,0 +1,21 @@
+Source: mini-display
+Section: utils
+Priority: optional
+Maintainer: HackingGate <i@hackinggate.com>
+Build-Depends: ca-certificates, cargo, debhelper-compat (= 13), python3, rustc (>= 1.85)
+Standards-Version: 4.7.0
+Homepage: https://github.com/HackingGate/mini-display
+Rules-Requires-Root: no
+
+Package: mini-display
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Suggests: fontconfig, vnstat
+Description: status display daemon for small screens
+ Shows network throughput, addresses, battery and system state on a
+ small built-in screen. Pages are described in a text file and adapt to the size
+ of the panel.
+ .
+ A small display that the kernel drives, through DRM/KMS or as a framebuffer, is
+ found by itself. SPI panels with a MIPI DBI controller (ST7789, ILI9341, GC9307
+ and alike) can also be driven directly.

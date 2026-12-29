@@ -1,0 +1,35 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+# cargo downloads the crates that Cargo.lock names, and checks them against its
+# hashes. To build offline, run `cargo vendor` before; README.md has the command.
+export CARGO_HOME ?= $(CURDIR)/debian/cargo
+export MD_DATADIR = /usr/share/mini-display
+# The package does not depend on the directories of its sources and of cargo.
+export RUSTFLAGS += --remap-path-prefix=$(CURDIR)=/usr/src/mini-display \
+	--remap-path-prefix=$(CARGO_HOME)=/usr/src/mini-display/debian/cargo
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release --locked
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test --release --locked
+endif
+
+override_dh_auto_install:
+	$(MAKE) install PREFIX=/usr SYSTEMD=no DESTDIR=$(CURDIR)/debian/mini-display
+
+override_dh_auto_clean:
+	rm -rf target debian/cargo
+
+# Vendored crates contain *.orig files, and cargo misses them.
+override_dh_clean:
+	dh_clean -Xvendor/
+
+# Older debhelpers only start a unit they installed themselves.
+execute_before_dh_installsystemd:
+	sed 's|@SBINDIR@|/usr/sbin|' systemd/mini-display.service.in >debian/mini-display.service

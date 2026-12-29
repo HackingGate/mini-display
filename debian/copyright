@@ -1,0 +1,39 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: mini-display
+Source: https://github.com/HackingGate/mini-display
+
+Files: *
+Copyright: 2026 HackingGate
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+ this file except in compliance with the License. You may obtain a copy of the
+ License at http://www.apache.org/licenses/LICENSE-2.0
+ .
+ Unless required by applicable law or agreed to in writing, software distributed
+ under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+ CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ specific language governing permissions and limitations under the License.
+ .
+ On Debian systems, the full text is in /usr/share/common-licenses/Apache-2.0.
+
+Files: data/fonts/Barlow*
+Copyright: 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+License: OFL-1.1
+ See /usr/share/mini-display/fonts/OFL.txt.
+
+Files: data/fonts/icons.ttf
+Copyright: Fonticons, Inc. (https://fontawesome.com)
+License: OFL-1.1
+ 30 characters of Font Awesome Free 5.9.0: "usb" and "bluetooth" of its font for
+ brands, and all others of its solid one. The license is that of
+ data/fonts/OFL.txt. These two are trademarks of their owners.
+
+Files: data/icons/*
+Copyright: Austin Andrews, Google, Michael Richins and Simran, for Pictogrammers
+ (https://pictogrammers.com)
+License: Apache-2.0
+ Icons of Material Design Icons 7.4.47, whose own name is the "id" in each file.
+
+Comment: The binary contains the Rust libraries that Cargo.lock names. They are
+ under the licenses MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, Zlib and
+ Unicode-3.0, each with its text in the library's source at https://crates.io.

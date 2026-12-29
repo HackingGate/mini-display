@@ -1,0 +1,144 @@
+# Content policy and guards for this repository, enforced by uphold:
+# https://github.com/HackingGate/uphold
+#
+# One `[rule.<id>]` section per rule declared here. The sets below are read from
+# the uphold binary on every run, so nothing of them is copied down.
+
+# Stated rather than read off `origin`, the remote most likely to be wrong when
+# a push is judged against it.
+owner = "HackingGate"
+visibility = "public"
+
+[inherit]
+sets = [
+  "process-residue",        # conflict markers, home paths, tracker references in documents
+  "code-residue",           # tracker references in code comments
+  "comment-facts",          # a measurement of our own data stated in a comment
+  "commit-message-residue", # authorship markers and unusual characters in a commit message
+  "unreviewed-history",     # merge commits: changes land as squashed pull requests
+  "unowned-push",           # a push to an owner this policy does not name
+  "mismatched-author",      # a commit under another address than this repository's
+  "published-text",         # the same checks over what `gh` and `git push` publish
+  "private-names",          # a private repository named where the public can read it
+  "credentials",            # secrets; gitleaks through the uphold-supply-chain hooks
+  "host-identity",          # this machine's username, home path, hostname, route
+  "invisible-characters",   # characters that draw nothing
+  "broken-links",           # a document that links to a missing file
+  "stale-pins",             # a hook revision that does not exist upstream
+  "unmanaged-pins",         # a version pinned outside mise.toml or a manifest
+  "hand-rolled-toolchain",  # a tool installed by hand in a workflow
+  "default-token-grant",    # a workflow whose token scope a repository setting decides
+  "unnamed-removal",        # a commit that removes a function without naming it
+  "stale-visibility",       # this policy says private while GitHub serves it as public
+]
+
+# dpkg reads the package version from debian/changelog, so the file is part of
+# the build rather than a hand-kept history.
+[override.no-source-changelog]
+files.exclude = ["debian/changelog"]
+
+# The text `gh` publishes, which no file hook sees. typos exits 2 on a finding
+# and 1 or 78 when it could not look; a checker here answers 1 and 2. mise runs
+# from / so a worktree whose mise.toml is not trusted yet can still be checked.
+[rule.american-spelling-in-published-text]
+exec = '''mise -C / exec "aqua:crate-ci/typos@1.53.0" -- typos --config "$PWD/_typos.toml" --format brief - >&2; case $? in 0) ;; 2) exit 1 ;; *) exit 2 ;; esac'''
+message = "Write American English. A name that is right as it stands goes in _typos.toml."
+subjects = ["title", "text"]
+command.before = [
+  "gh pr create",
+  "gh pr edit",
+  "gh issue create",
+  "gh issue edit",
+  "gh release create",
+  "gh release edit",
+]
+command.scope = "always"
+
+# The programs `published-text` stands behind. A bundled set never
+# declares a shim, so a repository that inherits it declares these.
+[[shim]]
+command = "gh"
+match = [
+  "pr:create",
+  "pr:edit",
+  "pr:comment",
+  "pr:review",
+  "pr:merge",
+  "pr:close",
+  "pr:reopen",
+  "issue:create",
+  "issue:edit",
+  "issue:comment",
+  "issue:close",
+  "issue:reopen",
+  "release:create",
+  "release:edit",
+  "release:upload",
+  "gist:create",
+  "api:*",
+]
+text_flags = ["-b", "--body", "-n", "--notes"]
+title_flags = ["-t", "--title"]
+file_flags = ["-F", "--body-file", "--notes-file"]
+target_flags = ["-R", "--repo"]
+skip_flags = ["--fill", "--fill-first", "--fill-verbose"]
+web_flags = ["-w", "--web"]
+editor_env = "GH_EDITOR"
+target = "forge-repo"
+scope = "public-target"
+
+[[shim.verbs]]
+match = ["release:upload"]
+editor = "never"
+
+[[shim.verbs]]
+match = ["issue:close", "pr:close", "issue:reopen", "pr:reopen"]
+text_flags = ["-c", "--comment"]
+editor = "never"
+
+[[shim.verbs]]
+match = ["gist:create"]
+text_flags = ["-d", "--desc"]
+web_flags = ["-w", "--web"]
+editor = "never"
+
+[[shim.verbs]]
+match = ["pr:merge"]
+text_flags = ["-b", "--body"]
+title_flags = ["-t", "--subject"]
+file_flags = ["-F", "--body-file"]
+editor = "interactive"
+editor_unless = ["-m", "--merge", "-r", "--rebase", "-s", "--squash", "--auto"]
+inert_flags = ["-h", "--help", "--disable-auto"]
+
+[[shim]]
+command = "git"
+match = ["push:*", "send-pack:*"]
+collect = "git-refs"
+target = "git-remote"
+scope = "public-target"
+
+# ---------------------------------------------------------------- this repository
+# The daemon runs on any Linux machine. What one board needs belongs in a file
+# that its owner or its package installs, not here.
+[rule.no-board-in-generic-code]
+message = "This names a board, a vendor, a distribution or another project. Describe hardware in a drop-in outside this repository."
+regexp = '(?i)photonicat|\bpcat|ariaboard|\barmbian|raspberry'
+files.include = ["."]
+files.exclude = ["policy/principles.toml"]
+
+# Whoever answers learns the address of the machine that asks, and when it is on. That is for
+# its owner to choose, so examples have names that end in .example, and addresses that are
+# reserved for documentation. A pattern cannot say "not", so this one spells out all others:
+# IPv4 by the first numbers, IPv6 from 2000::/3, the hosts of a URL and of host1 and so on by
+# their last label, and names in commands by common ends, as a file can look like a name.
+[rule.no-outside-service]
+message = "This makes every machine that uses the file contact somebody. Use a name that ends in .example, or an address from 192.0.2.0/24 or 2001:db8::/32."
+regexp = '(?im)\b([1-9]|1[1-9]|[2-9]\d|1[013-58]\d|12[0-689]|16[0-8]|17[013-9]|19[013-79]|20[0-24-9]|21\d|22[0-3])(\.\d{1,3}){3}\b|\b(?:3[0-9a-f]{3}|2[1-9a-f][0-9a-f]{2}|20[1-9a-f][0-9a-f]|200[02-9a-f]|2001:(?:[0-9a-f]{0,2}|0?(?:[0-9a-ce-f][0-9a-f]{2}|d[0-9ac-f][0-9a-f]|db[0-79a-f])|[1-9a-f][0-9a-f]{3})):[0-9a-f]{0,4}:|^\s*(?-i:[a-z])[\w.-]*( hold)?\s*=.*[a-z]://(?:[^\s/@]*@)?(?:[\w-]+\.)+(?:[a-df-z]\w*|e(?:[^\Wx]\w*)?|ex(?:[^\Wa]\w*)?|exa(?:[^\Wm]\w*)?|exam(?:[^\Wp]\w*)?|examp(?:[^\Wl]\w*)?|exampl(?:[^\We]\w*)?|example\w+)\.?(?:[^\w.-]|$)|^\s*host\d+\s*=\s*(?:[\w-]+\.)+(?:[a-df-z]\w*|e(?:[^\Wx]\w*)?|ex(?:[^\Wa]\w*)?|exa(?:[^\Wm]\w*)?|exam(?:[^\Wp]\w*)?|examp(?:[^\Wl]\w*)?|exampl(?:[^\We]\w*)?|example\w+)\.?\s*$|^\s*command\s*=.*[\w-]\.(com|net|org|io|dev|app|cloud|me|info|xyz|gov|edu|eu|at|be|ch|cn|cz|de|dk|es|fi|fr|it|jp|kr|nl|no|pl|ru|se|tw|uk|us)\b'
+files.include = ["data", "docs", "etc", "src", "systemd"]
+
+# A row of a table is read alone, by somebody who looked for its name.
+[rule.name-it-in-every-row]
+message = "This row refers to another one. Write out what it is about."
+regexp = '(?im)^\|(.*\|)?\s*(the same|same|ditto|as above)\b'
+files.glob = ["*.md"]

@@ -1,0 +1,81 @@
+[package]
+name = "mini-display"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Status display daemon for small screens"
+license = "Apache-2.0"
+repository = "https://github.com/HackingGate/mini-display"
+publish = false
+
+[lib]
+name = "mini_display"
+
+# What a build for one device can leave out, with the libraries that only it needs.
+[features]
+default = [
+  "collect-net",
+  "collect-wifi",
+  "display-drm",
+  "display-spi",
+  "input-evdev",
+]
+collect-net = ["dep:linux-raw-sys"]
+collect-wifi = ["dep:linux-raw-sys"]
+display-drm = ["dep:drm"]
+display-spi = ["dep:gpiocdev", "dep:spidev"]
+input-evdev = ["dep:evdev"]
+
+[dependencies]
+drm = { version = "0.15", optional = true }
+evdev = { version = "0.13", optional = true }
+exmex = { version = "0.22", default-features = false }
+glob = "0.3"
+gpiocdev = { version = "0.8", default-features = false, features = [
+  "uapi_v2",
+], optional = true }
+harfrust = "0.16"
+jiff = { version = "1", default-features = false, features = [
+  "std",
+  "tz-system",
+  "tzdb-zoneinfo",
+] }
+lexopt = "0.3"
+linux-raw-sys = { version = "0.12", default-features = false, features = [
+  "net",
+  "netlink",
+  "std",
+], optional = true }
+qrcodegen = "1.8"
+regex = "1"
+rustix = { version = "1", features = [
+  "event",
+  "fs",
+  "net",
+  "pipe",
+  "process",
+  "system",
+] }
+serde_json = "1"
+signal-hook = { version = "0.4", default-features = false }
+skrifa = "0.50"
+spidev = { version = "0.7", optional = true }
+tiny-skia = { version = "0.12", default-features = false, features = [
+  "simd",
+  "std",
+] }
+unicode-linebreak = "0.1.5"
+usvg = { version = "0.50", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# The tests draw a lot; the libraries that do it rarely change.
+[profile.dev.package."*"]
+opt-level = 2
