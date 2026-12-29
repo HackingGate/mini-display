@@ -17,8 +17,8 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Where the service has its socket.
-const USUAL: &str = "/run/mini-display/control";
+/// Where the service has its socket. OpenWrt has no /run.
+const USUAL: [&str; 2] = ["/run/mini-display/control", "/var/run/mini-display/control"];
 /// The longest command, in bytes.
 const LONGEST: usize = 1024;
 /// After this time without a command, a program makes room for another one.
@@ -345,7 +345,8 @@ pub fn send(config: &Config, commands: &str) -> io::Result<()> {
         return Err(io::Error::other("there is no command to send"));
     }
     // The variable is about the program that calls this one, if it is there.
-    let path = wanted(config, || Some(USUAL.into()));
+    let usual = || USUAL.into_iter().find(|path| Path::new(path).exists()).unwrap_or(USUAL[0]);
+    let path = wanted(config, || Some(usual().into()));
     let path =
         path.ok_or_else(|| io::Error::other("[control] socket = none: no daemon listens"))?;
     let explain =
