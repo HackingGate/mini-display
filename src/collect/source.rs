@@ -362,9 +362,7 @@ impl Definition {
             }
             Source::Files { files, json: Some(before) } => {
                 let values = files.read_json(&self.key, now).unwrap_or_default();
-                for key in before.iter().filter(|key| !values.iter().any(|(k, _)| k == *key)) {
-                    m.clear(key);
-                }
+                super::probe::clear_missing(m, before, &values);
                 for (key, value) in &values {
                     m.text(key, value);
                 }

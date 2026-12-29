@@ -5,6 +5,7 @@ use super::source::{Definition, Source};
 use crate::metrics::Metrics;
 use crate::process;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -15,6 +16,8 @@ const OUTPUT: usize = 1024;
 const JSON_OUTPUT: usize = 1 << 20;
 /// The most values that are taken from one JSON text.
 const VALUES: usize = 2000;
+/// The longest name of one of them, in bytes. Longer ones are left out.
+const KEY: usize = 200;
 
 /// A command that is run again and again.
 pub struct Task {
@@ -42,6 +45,12 @@ fn key_part(name: &str) -> String {
     name.chars().map(clean).collect()
 }
 
+/// Clears the values that were there `before` and are no longer.
+pub fn clear_missing(m: &Metrics, before: &[String], values: &[(String, String)]) {
+    let now: HashSet<&str> = values.iter().map(|(key, _)| key.as_str()).collect();
+    before.iter().filter(|key| !now.contains(key.as_str())).for_each(|key| m.clear(key));
+}
+
 /// Every single value in JSON, with a key made of the names and positions that
 /// lead to it.
 pub fn flatten(key: &str, json: &[u8]) -> Option<Vec<(String, String)>> {
@@ -52,7 +61,8 @@ pub fn flatten(key: &str, json: &[u8]) -> Option<Vec<(String, String)>> {
 }
 
 fn collect_values(key: String, value: &Value, found: &mut Vec<(String, String)>) {
-    if found.len() >= VALUES {
+    // Each value has a copy of the names that lead to it.
+    if found.len() >= VALUES || key.len() > KEY {
         return;
     }
     match value {
@@ -61,11 +71,17 @@ fn collect_values(key: String, value: &Value, found: &mut Vec<(String, String)>)
         Value::Bool(_) | Value::Number(_) => found.push((key, value.to_string())),
         Value::Array(all) => {
             for (i, value) in all.iter().enumerate() {
+                if found.len() >= VALUES {
+                    break;
+                }
                 collect_values(format!("{key}.{i}"), value, found);
             }
         }
         Value::Object(all) => {
-            for (name, value) in all {
+            for (name, value) in all.iter().filter(|(name, _)| name.len() <= KEY) {
+                if found.len() >= VALUES {
+                    break;
+                }
                 collect_values(format!("{key}.{}", key_part(name)), value, found);
             }
         }
@@ -111,9 +127,7 @@ impl Task {
                 });
                 let result = values.as_ref().map(drop).map_err(Clone::clone);
                 let values = values.unwrap_or_default();
-                for key in before.iter().filter(|key| !values.iter().any(|(k, _)| k == *key)) {
-                    m.clear(key);
-                }
+                clear_missing(m, before, &values);
                 for (key, value) in &values {
                     m.text(key, value);
                 }
@@ -168,6 +182,9 @@ mod tests {
             [("n.a_b.0", "1.5"), ("n.a_b.1.c_d", "x"), ("n.on", "true"), ("n.__", "2")]
         );
         assert_eq!(flatten("n", b"7").unwrap(), [("n".to_owned(), "7".to_owned())]);
+        // A name that is too long does not come with each of its values.
+        let long = format!("{{\"{}\":[1,2,3],\"b\":4}}", "a".repeat(KEY + 1));
+        assert_eq!(flatten("n", long.as_bytes()).unwrap(), [("n.b".to_owned(), "4".to_owned())]);
         assert_eq!(
             flatten("n", format!("[{}0]", "0,".repeat(9999)).as_bytes()).unwrap().len(),
             VALUES
