@@ -27,7 +27,14 @@ pub fn publish(m: &Metrics, key: &str, value: &str, unit: &str) {
 impl Format {
     pub fn new(config: &Config, section: &str) -> Format {
         let get = |key| config.get(section, key);
-        let number = |key| get(key).and_then(files::leading_number).map(|(n, _)| n);
+        let number = |key| {
+            let text = get(key).filter(|text| !text.trim().is_empty())?;
+            let whole = files::leading_number(text).filter(|(_, rest)| rest.trim().is_empty());
+            if whole.is_none() {
+                config.wrong_value(section, key, text, "expected a number");
+            }
+            whole.map(|(n, _)| n)
+        };
         let decimals = || config.int(section, "decimals", 0).clamp(0, 9) as usize;
         Format {
             unit: get("unit").unwrap_or_default().to_owned(),
@@ -127,6 +134,18 @@ mod tests {
         }
         publish(&m, "x", "", "V");
         assert_eq!(m.get("x"), None);
+    }
+
+    /// What is not a number does not scale by the digits it starts with.
+    #[test]
+    fn refuses_a_scale_that_is_no_number() {
+        let mut config = Config::silent();
+        config.parse("a", "[metric.a]\nscale = 1/1024\noffset = -2.5\n[metric.b]\nscale = 0.001\n");
+        let format = Format::new(&config, "metric.a");
+        assert_eq!((format.scale, format.offset), (None, Some(-2.5)));
+        assert_eq!(Format::new(&config, "metric.b").scale, Some(0.001));
+        let all: Vec<_> = config.mistakes().iter().map(ToString::to_string).collect();
+        assert_eq!(all, ["a:2: [metric.a] scale = 1/1024: expected a number"]);
     }
 
     /// A command can name an icon, or print a word that has a translation.
