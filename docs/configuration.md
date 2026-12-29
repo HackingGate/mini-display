@@ -519,7 +519,7 @@ on, and holding one for `off` does nothing.
 
 Other programs can control the display: a rule of udev, a rotary encoder, a cron job, or you
 over SSH. The service takes commands at the Unix socket `/run/mini-display/control`, which only
-root can write to:
+root can write to. On OpenWrt, which has no `/run`, it is `/var/run/mini-display/control`:
 
 ```bash
 sudo mini-display --send "page network"
@@ -537,7 +537,8 @@ sudo mini-display --send "page network"
 Each line that a program writes to the socket is a command, answered with a line that is `ok` or
 starts with `error:`. `socket` is a path of your own, or `none`. Its default, `auto`, is the file
 `control` in the directory that the variable `RUNTIME_DIRECTORY` names; without it, there is no
-socket. `--send` takes the path above for `auto`.
+socket. `--send` takes the path above for `auto`: the one in `/run` if it is there, or else
+the one in `/var/run`.
 
 At most 8 programs can be connected. When another one comes, it takes the place of one that sent
 nothing for 10 seconds.
