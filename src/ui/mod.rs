@@ -1032,6 +1032,36 @@ mod tests {
         assert!(!problems.is_empty() && !problems.join(" ").contains("secret"), "{problems:?}");
     }
 
+    /// Whatever the size of the panel, pixels that cannot be shared evenly are nowhere at the
+    /// end: the last column ends where the header does, and the last item where the page does.
+    #[test]
+    fn leftover_pixels_are_shared() {
+        for (width, height) in (100..1100).step_by(37).zip((90..700).step_by(23)) {
+            for columns in 1..=8 {
+                let bars = "item = bars | | x\nitem = break\n".repeat(columns);
+                let page = format!(
+                    "[ui]\npages = one, two\n[layout]\nitem_spread = 1000\n\
+                     [page.one]\ncolumns = {columns}\n{bars}\
+                     [page.two]\ncolumns = 1\n{}",
+                    "item = bar | | x\n".repeat(columns + 1)
+                );
+                let (mut ui, m) = changed(&page, (width, height));
+                m.number("x", 1.0, 0, "");
+                ui.refresh(&m);
+                let (area, at) = (ui.geometry.area, format!("{width}x{height}, {columns}"));
+                let ends = |page: usize| {
+                    let shown = ui.screens.iter().find(|s| s.page == page).unwrap();
+                    let areas = shown.elements.iter().map(|e| e.area);
+                    areas.reduce(|all, one| all.around(&one)).unwrap()
+                };
+                assert_eq!((ends(0).x, ends(0).right()), (area.x, area.right()), "{at}");
+                if ui.screens.iter().filter(|s| s.page == 1).count() == 1 {
+                    assert_eq!(ends(1).bottom(), area.bottom(), "{at}");
+                }
+            }
+        }
+    }
+
     /// A code holds exactly what the metrics are, or it is not shown.
     #[test]
     fn codes_are_exact() {
