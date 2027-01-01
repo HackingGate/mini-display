@@ -801,6 +801,29 @@ mod tests {
         assert_eq!(all, ["a:3: [ui] accent: unknown key"]);
     }
 
+    /// Every key that the program knows is in the manual, below the name of its section.
+    #[test]
+    fn keys_are_documented() {
+        let manual = include_str!("../docs/configuration.md");
+        for (section, key, _) in KNOWN {
+            let name =
+                section.strip_suffix('.').map_or(section.to_string(), |s| s.to_owned() + ".NAME");
+            // Some sections have no heading of their own.
+            let start = manual.find(&format!("# `[{name}]`")).unwrap_or_else(|| {
+                assert!(["text", "icons"].contains(section), "[{name}] has no heading");
+                0
+            });
+            let text = manual[start..].split_once('\n').unwrap().1;
+            let text = text.split("\n## ").next().unwrap();
+            assert!(
+                *key == "*"
+                    || text.contains(&format!("`{key}`"))
+                    || text.contains(&format!("`{key} = ")),
+                "[{name}] {key}"
+            );
+        }
+    }
+
     #[test]
     fn free_keys() {
         let mut c = Config::default();

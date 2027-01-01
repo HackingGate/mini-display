@@ -7,6 +7,8 @@ Both are made here and never by hand. With --check, this only tells whether they
 are what it would make; "cargo test" does that. Without MINI_DISPLAY, it is
 built. A font with Japanese characters has to be installed to draw.
 """
+import hashlib
+import json
 import os
 import pathlib
 import re
@@ -21,6 +23,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_render import read_png  # noqa: E402
 
 PICTURE, README = ROOT / "docs/pages.png", ROOT / "README.md"
+HOSTAPD = "/etc/hostapd/hostapd.conf"
+ACCESS_POINT = "ssid=Example\nwpa=2\nwpa_passphrase=example password\n"
 TIME = "17:36"  # the same whenever this runs
 BACKGROUND = bytes.fromhex("7f868d")
 GAP = 16
@@ -33,10 +37,17 @@ def example(name):
 
 
 def wifi():
-    """The first page of the example, whose command would need an access point."""
-    page = re.search(r"^\[page\.wifi\]\n(?:.+\n)+", example("wifi-qr.ini"), re.M)[0]
-    for name, value in (("code", "WIFI:T:WPA;S:Example;P:example password;;"),
-                        ("name", "{wifi.ap.ssid}")):
+    """The first page of the example, with what its command makes of an access point."""
+    text = example("wifi-qr.ini")
+    page = re.search(r"^\[page\.wifi\]\n(?:.+\n)+", text, re.M)[0]
+    command = re.search(r"^command = (.*)$", text, re.M)[1]
+    with tempfile.NamedTemporaryFile("w") as settings:
+        settings.write(ACCESS_POINT)
+        settings.flush()
+        assert command.count(HOSTAPD) == 1, command
+        command = command.replace(HOSTAPD, settings.name)
+        network, = json.loads(subprocess.check_output(["/bin/sh", "-c", command]))
+    for name, value in network.items():
         assert f"{{wifi.join.0.{name}}}" in page, name
         page = page.replace(f"{{wifi.join.0.{name}}}", value)
     return page
@@ -112,27 +123,42 @@ def compose(program):
     return rows, japanese
 
 
+def font():
+    """A note in the picture of the installed font for Japanese. Where it is the same, that page
+    has to be the same too."""
+    try:
+        file = subprocess.check_output(["fc-match", "-f", "%{file}", ":lang=ja"], text=True)
+        return b"Comment\0Japanese font " + hashlib.sha256(
+            pathlib.Path(file).read_bytes()).hexdigest().encode()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def write_png(path, rows):
     def chunk(kind, data):
         crc = zlib.crc32(kind + data)
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
     size = struct.pack(">IIBBBBB", len(rows[0]) // 3, len(rows), 8, 2, 0, 0, 0)
     data = zlib.compress(b"".join(b"\0" + row for row in rows), 9)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size) + chunk(b"IDAT", data)
-                     + chunk(b"IEND", b""))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size)
+                     + (chunk(b"tEXt", note) if (note := font()) else b"")
+                     + chunk(b"IDAT", data) + chunk(b"IEND", b""))
 
 
 def differences(rows, japanese):
-    """How many pixels of pages.png are others, without those of the Japanese page."""
+    """How many pixels of pages.png are others, without those of the Japanese page if it was
+    drawn with another font than this machine has."""
     width, height, old = read_png(PICTURE)
     # That of another program can have fewer bytes for each pixel, or filters.
     if (width, height) != (len(rows[0]) // 3, len(rows)) or len(old[-1]) != len(rows[0]):
         return "all"
     left, top, wide = japanese
+    note = font()
+    leave_out = not note or note not in PICTURE.read_bytes()
     count = 0
     for y, (a, b) in enumerate(zip(rows, old)):
         a, b = bytearray(a), bytearray(b)
-        if top <= y < top + HEIGHT:
+        if leave_out and top <= y < top + HEIGHT:
             a[left * 3:(left + wide) * 3] = b[left * 3:(left + wide) * 3] = b""
         if a != b:
             count += sum(max(abs(p - q) for p, q in zip(a[x:x + 3], b[x:x + 3])) > TOLERANCE

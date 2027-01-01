@@ -190,7 +190,8 @@ commands or the kernel's answers. [cargo-fuzz](https://github.com/rust-fuzz/carg
 looks for more of it, with `mise install && cargo fuzz run pages` in `fuzz/`.
 `tests/features.sh` tests the builds that leave something out. `docs/pages.py` draws the
 picture at the top and writes its description; a test fails when either is out of date, so
-neither is edited by hand. After a change to `src/display/`, run
+neither is edited by hand. `tests/test_docs.py` compares the other documents with the sources:
+defaults, lists of files, versions, options and samples. After a change to `src/display/`, run
 `tests/virtual_display.py target/debug/mini-display`: in a virtual machine of
 [QEMU](https://www.qemu.org), it shows pages on a display that another program held before.
 

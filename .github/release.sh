@@ -30,6 +30,8 @@ changes=$(sed -n '2,/^ -- /{/^ -- /!p;}' "$here/../debian/changelog" | sed 's/^ 
 sed "s/{version}/$version/g; s/{openwrt}/$openwrt/g; s/{openwrt_series}/${openwrt%.*}/g" \
     "$here/release.md" >"$2/notes.md"
 printf '\n## Changes\n%s\n' "$changes" >>"$2/notes.md"
+grep -qF "| OpenWrt ${openwrt%.*} |" "$here/../README.md" ||
+    fail "README.md does not name OpenWrt ${openwrt%.*} among what was tested"
 cd "$2/files"
 for file in *; do
     grep -qF "\`$file\`" ../notes.md || fail "the notes do not name $file"

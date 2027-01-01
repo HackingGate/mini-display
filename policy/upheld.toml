@@ -89,10 +89,16 @@ rule = "build-and-test"
 
 # `--locked` compares Cargo.lock with what follows from Cargo.toml. A test compares
 # docs/pages.png, and the line in README.md that describes it, with what docs/pages.py makes
-# of this program. Only the page in Japanese is left out, which depends on the fonts of the
-# machine that draws it.
+# of this program. Only the page in Japanese is left out on a machine with another font for it
+# than the one that drew it.
 [[enforce]]
 principle = "reproducible-derived-state"
+rule = "build-and-test"
+
+# tests/test_docs.py compares what documents repeat of the sources: defaults, versions, lists
+# of files and options, and claims of what is tested.
+[[enforce]]
+principle = "single-authoritative-source"
 rule = "build-and-test"
 
 [[enforce]]

@@ -91,6 +91,13 @@ fn picture_of_the_pages() {
     assert!(out.status.success(), "{}", show(&out));
 }
 
+/// What the documents say of settings, files, versions and tests is what the sources say.
+#[test]
+#[cfg_attr(not(feature = "input-evdev"), ignore = "needs a part that was left out")]
+fn documents_are_right() {
+    script("test_docs.py", &[]);
+}
+
 /// Files from conf.d count, pages join by themselves, and the user's file wins.
 #[test]
 fn drop_ins() {
