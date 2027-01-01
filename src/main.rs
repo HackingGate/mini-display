@@ -1,6 +1,6 @@
 use lexopt::prelude::*;
 use mini_display::app::{App, COLLECT_TIME, Scene, Signals};
-use mini_display::collect::{self, Collectors, Wanted, demo};
+use mini_display::collect::{self, Collectors, Supply, Wanted, demo};
 use mini_display::config::{Config, Mistake};
 use mini_display::control;
 use mini_display::display::Format;
@@ -53,7 +53,9 @@ fn usage() -> String {
       --render PAGE      write one page to stdout and exit
       --format FORMAT    with --render: png (default) or ppm
       --size WxH         size of these pictures (default: as configured, or 320x240)
-      --demo[=plugged]   show sample values instead of real ones
+      --demo[=POWER]     show sample values instead of real ones, of a machine on
+                         battery. POWER is plugged, charging, low, or none for
+                         a machine without a battery
       --live[=FILE]      with --render or --screenshot: show the values that the
                          service shows now, from FILE, which can be its socket
                          control.live. Without FILE, from the credential \"live\"
@@ -82,8 +84,8 @@ struct Options {
     render: Option<String>,
     format: Option<Format>,
     size: Option<(u16, u16)>,
-    /// Whether the sample values are those on external power.
-    demo: Option<bool>,
+    /// What the machine of the sample values runs on.
+    demo: Option<Supply>,
     /// Where the values of the service are, if not in the credential.
     live: Option<Option<PathBuf>>,
     send: Option<String>,
@@ -106,9 +108,10 @@ fn parse_format(text: &str) -> Result<Format, String> {
     }
 }
 
-/// Whether the sample values are those on external power.
-fn parse_demo(text: &str) -> Result<bool, String> {
-    (text == "plugged").then_some(true).ok_or_else(|| "expected plugged or nothing".to_owned())
+/// What the machine of the sample values runs on.
+fn parse_demo(text: &str) -> Result<Supply, String> {
+    let found = Supply::NAMES.iter().find(|(name, _)| *name == text).map(|(_, supply)| *supply);
+    found.ok_or_else(|| format!("expected {} or nothing", Supply::NAMES.map(|(n, _)| n).join(", ")))
 }
 
 /// The name that a file in conf.d can have.
@@ -145,7 +148,7 @@ fn parse_options() -> Result<Options, lexopt::Error> {
             Long("size") => options.size = Some(args.value()?.parse_with(parse_size)?),
             Long("demo") => {
                 options.demo = Some(match args.optional_value() {
-                    None => false,
+                    None => Supply::default(),
                     Some(state) => state.parse_with(parse_demo)?,
                 });
             }
@@ -411,9 +414,9 @@ fn show(options: &Options, data: &Path, dirs: &Dirs) -> io::Result<ExitCode> {
     };
     if let Some(text) = &told {
         scene.ui.set_charts(&live::read(text, &metrics)?);
-    } else if let Some(plugged) = options.demo {
+    } else if let Some(supply) = options.demo {
         for step in 0..=60 {
-            demo(&metrics, step, plugged);
+            demo(&metrics, step, supply);
             if step > 0 {
                 scene.ui.sample(&metrics, true); // some history
             }

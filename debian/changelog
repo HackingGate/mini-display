@@ -1,3 +1,15 @@
+mini-display (1.0.5) trixie; urgency=medium
+
+  * The battery in the header is as wide while it charges as otherwise: what is
+    beside it does not move, and the header does not get smaller.
+  * The sign of charging has a gap to the number before it. A full battery has
+    no sign.
+  * Sample values can be those of a machine without a battery, with one that
+    charges, or with one that is nearly empty: `--demo=none`, `--demo=charging`
+    and `--demo=low`.
+
+ -- HackingGate <i@hackinggate.com>  Fri, 01 Jan 2027 14:58:44 +0900
+
 mini-display (1.0.4) trixie; urgency=medium
 
   * The example `wifi-qr.ini` leaves out networks with WEP. They had the code of

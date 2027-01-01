@@ -32,7 +32,7 @@ repos:
         entry: tests/build_and_test.sh
         language: script
         pass_filenames: false
-        files: '^(Cargo\.(toml|lock)|src/|tests/|data/|docs/)'
+        files: '^(Cargo\.(toml|lock)$|README\.md$|src/|tests/|data/|docs/)'
         stages: [pre-push, manual]
 
   - repo: https://github.com/HackingGate/uphold

@@ -26,6 +26,8 @@ const DESCENT: f32 = 0.125;
 pub const BATTERY: [&str; 5] =
     ["battery-empty", "battery-1", "battery-2", "battery-3", "battery-full"];
 pub const CHARGE: &str = "charge";
+/// The same sign, with as much room as a battery.
+pub const CHARGING: &str = "battery-charge";
 /// From weak to strong.
 const WIFI: [&str; 4] = ["net-wifi-1", "net-wifi-2", "net-wifi-3", "net-wifi-4"];
 
@@ -33,6 +35,12 @@ const WIFI: [&str; 4] = ["net-wifi-1", "net-wifi-2", "net-wifi-3", "net-wifi-4"]
 /// the strongest from -60 on.
 pub fn wifi(dbm: i8) -> &'static str {
     WIFI[(i32::from(dbm).div_euclid(10) + 9).clamp(0, 3) as usize]
+}
+
+/// The name of the icon of a battery that is so full, or charges.
+pub fn battery_level(percent: f64, charging: bool) -> &'static str {
+    let level = (percent.clamp(0.0, 100.0) as usize + 12) / 25;
+    if charging { CHARGING } else { BATTERY[level] }
 }
 
 /// The name of the icon of a battery with its percentage in it.
@@ -138,11 +146,14 @@ fn rounded(to: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32) {
     to.close();
 }
 
-/// A battery out of which a number is cut, and a sign after it, if any. It is a
-/// little higher than the digits of the text around it.
-fn battery(font: &Font, number: &str, sign: Option<Icon>) -> Option<Icon> {
+/// A battery out of which a number is cut, and the sign after it if it is `charging`. It
+/// is a little higher than the digits of the text around it, and always has the same width:
+/// with room for two digits and the sign, or for a full battery, which goes without the sign.
+fn battery(font: &Font, number: &str, sign: Option<Icon>, charging: bool) -> Option<Icon> {
     const DIGITS: f32 = 0.8;
-    const SIGN: f32 = 0.62;
+    const SIGN: f32 = 0.5;
+    /// Between the number and the sign, which would look like one shape.
+    const SPACE: f32 = 0.075;
     const HEIGHT: f32 = 0.9;
     const ROOM: f32 = 0.16;
     let scale = DIGITS / f32::from(font.units_per_em());
@@ -162,12 +173,19 @@ fn battery(font: &Font, number: &str, sign: Option<Icon>) -> Option<Icon> {
     // The middle of the digits around it.
     let middle = -high / DIGITS / 2.0;
     let digits = width(number)?;
-    let after = sign.as_ref().map_or(0.0, |sign| sign.width * SIGN);
-    let room = digits.max(width("00")?);
-    let body = room + after + 2.0 * ROOM;
+    let after = sign.as_ref().map_or(0.0, |sign| SPACE + sign.width * SIGN);
+    // Two of the widest digit: in many fonts they differ.
+    let widest = ('0'..='9').map(|c| Some(glyph(c)?.1)).try_fold(0.0, |most, w| Some(w?.max(most)));
+    let two = 2.0 * widest?;
+    let inner = (two + after).max(width("100")?);
+    let body = inner + 2.0 * ROOM;
+    let sign = sign.filter(|_| charging && number != "100");
+    // The digits have the room before the sign, or all of it.
+    let (start, room) =
+        if sign.is_some() { (ROOM + (inner - two - after) / 2.0, two) } else { (ROOM, inner) };
     let mut shape = PathBuilder::new();
     rounded(&mut shape, 0.0, middle - HEIGHT / 2.0, body, HEIGHT, HEIGHT / 4.0);
-    let mut x = ROOM + (room - digits) / 2.0;
+    let mut x = start + (room - digits) / 2.0;
     for c in number.chars() {
         let (id, advance) = glyph(c)?;
         let mut outline = PathBuilder::new();
@@ -180,7 +198,7 @@ fn battery(font: &Font, number: &str, sign: Option<Icon>) -> Option<Icon> {
     for (path, _) in sign.iter().flat_map(|sign| &sign.parts) {
         let bounds = path.bounds();
         let down = middle - (bounds.top() + bounds.bottom()) / 2.0 * SIGN;
-        let place = Transform::from_scale(SIGN, SIGN).post_translate(ROOM + room, down);
+        let place = Transform::from_scale(SIGN, SIGN).post_translate(start + room + SPACE, down);
         shape.push_path(&path.clone().transform(place)?);
     }
     let mut end = PathBuilder::new();
@@ -299,12 +317,24 @@ impl Icons {
             return None;
         }
         let font = Font::new(std::fs::read(self.digits.as_ref()?).ok()?, 0);
-        let sign = if kind == CHARGE { self.load_as(CHARGE, false) } else { None };
-        battery(&font.filter(|f| f.units_per_em() > 0)?, number, sign)
+        let sign = self.load_as(CHARGE, false);
+        battery(&font.filter(|f| f.units_per_em() > 0)?, number, sign, kind == CHARGE)
     }
 
     fn load(&self, name: &str) -> Option<Icon> {
-        self.load_as(name, true)
+        let icon = self.load_as(name, true);
+        if name == CHARGING { icon.or_else(|| self.load_charging()) } else { icon }
+    }
+
+    /// The sign in the middle of the room that a battery takes, so that nothing beside it
+    /// moves when a charger comes or goes.
+    fn load_charging(&self) -> Option<Icon> {
+        let sign = self.load_as(CHARGE, true)?;
+        let battery = self.load_as(BATTERY[4], true).map_or(0.0, |battery| battery.width);
+        let width = battery.max(sign.width);
+        let place = Transform::from_translate((width - sign.width) / 2.0, 0.0);
+        let parts = sign.parts.into_iter().map(|(path, rule)| Some((path.transform(place)?, rule)));
+        Some(Icon { width, parts: parts.collect::<Option<_>>()? })
     }
 
     /// The sign in a battery cannot be a battery with a sign again: it is not `numbered`.
@@ -370,7 +400,8 @@ pub mod tests {
     fn every_named_icon_exists() {
         let icons = icons();
         assert!(icons.named.len() > 20);
-        for name in icons.named.keys().map(String::as_str).chain(BATTERY).chain([CHARGE]) {
+        for name in icons.named.keys().map(String::as_str).chain(BATTERY).chain([CHARGE, CHARGING])
+        {
             let c = icons.find(name).unwrap_or_else(|| panic!("{name}"));
             let icon = icons.icon(c).unwrap();
             assert!(icon.width > 0.2 && icon.width < 2.0, "{name}");
@@ -390,16 +421,20 @@ pub mod tests {
             (numbered(150.0, true), numbered(-1.0, true)),
             ("charge:100".into(), "charge:0".into())
         );
-        // It does not get narrower below 10, and has a sign while it charges.
-        assert!((width("battery:5") - width("battery:55")).abs() < 0.01);
-        assert!(width("battery:100") > width("battery:55"));
-        assert!(width("charge:55") > width("battery:55"));
+        // It has a sign while it charges, except when it is full.
+        let shape = |name: &str| icon(name).unwrap().parts[0].0.clone();
+        for percent in 0..=100 {
+            let [with, without] = ["charge", "battery"].map(|k| shape(&format!("{k}:{percent}")));
+            assert_eq!(with.len() > without.len(), percent < 100, "{percent}");
+        }
         for percent in 0..=100 {
             for charging in [false, true] {
                 let icon = icon(&numbered(f64::from(percent), charging)).unwrap();
                 let body = icon.parts[0].0.bounds();
                 assert!(body.left() == 0.0 && body.right() < icon.width, "{percent}");
                 assert!(body.top() > -1.0 && body.bottom() < 0.2, "{percent}");
+                // Nothing beside it moves, whatever it shows.
+                assert_eq!(icon.width, width("battery:55"), "{percent} {charging}");
             }
         }
         for name in ["battery:101", "battery:-1", "battery:05", "battery:", "wifi:5"] {
@@ -445,6 +480,20 @@ pub mod tests {
         for nothing in ["", "<image href=\"/etc/hostname\" width=\"9\" height=\"9\"/>", "<path"] {
             assert!(svg(nothing).is_none(), "{nothing}");
         }
+    }
+
+    #[test]
+    fn a_charging_battery_is_as_wide_as_any() {
+        let icons = icons();
+        let icon = |name: &str| icons.find(name).and_then(|c| icons.icon(c)).unwrap();
+        for name in BATTERY {
+            assert_eq!(icon(name).width, icon(CHARGING).width, "{name}");
+        }
+        let (sign, charging) = (icon(CHARGE), icon(CHARGING));
+        let (sign_at, at) = (sign.parts[0].0.bounds(), charging.parts[0].0.bounds());
+        assert!((at.width() - sign_at.width()).abs() < 1e-3);
+        let moved = (charging.width - sign.width) / 2.0;
+        assert!(moved > 0.0 && (at.left() - sign_at.left() - moved).abs() < 1e-3);
     }
 
     #[test]

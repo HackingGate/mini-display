@@ -334,7 +334,7 @@ without any key it takes the metric away.
 | `disk.free`, `disk.percent` | Root file system |
 | `disk.NAME.free`, `disk.NAME.percent` | Those in [`[disks]`](#disks) |
 | `battery.percent`, `.status`, `.voltage`, `.power` | |
-| `battery.icon`, `battery.number` | A battery that is more or less full, or a sign while it charges; and one with the percentage in it. `status_right = {battery.number}` shows it in the header |
+| `battery.icon`, `battery.number` | A battery that is more or less full, or a sign while it charges; and one with the percentage in it, and the sign as well while it charges below 100%. Each is as wide in any state. `status_right = {battery.number}` shows it in the header |
 | `charger.online`, `charger.voltage` | 1 while a charger is in use, else 0; and its voltage, if it tells one |
 | `power.external` | 1 on external power, else 0. Without a charger that the kernel knows, the state of the battery tells |
 | `net.uplink`, `net.type` | Interface and kind of the uplink. Without one, the kind is `No connection` |
