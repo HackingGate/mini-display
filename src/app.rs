@@ -194,7 +194,7 @@ impl App {
 /// Until the next page comes by itself; zero = never.
 fn page_time(config: &Config, input: &Input) -> Duration {
     let default = if input.turns_pages() { 0 } else { AUTO_PAGE_SECONDS };
-    Duration::from_secs(config.int_or_auto("ui", "page_seconds", default).max(0) as u64)
+    Duration::from_secs(config.int("ui", "page_seconds", default) as u64)
 }
 
 /// What is shown as soon as there are values for it.
@@ -349,7 +349,7 @@ impl Running<'_> {
         }
         self.app.collectors = Some(next.scene.collect(&next.metrics));
         // Rates need two readings.
-        let interval = next.scene.config.int("system", "interval", 2).clamp(1, 3600) as u64;
+        let interval = next.scene.config.int("system", "interval", 2) as u64;
         let two = Duration::from_secs(interval) + TICK;
         next.at = Instant::now() + two.min(COLLECT_TIME);
         next.collected = true;
@@ -533,5 +533,21 @@ impl Running<'_> {
         self.screen.close(&mut *self.app.display.output);
         self.set_visible(false);
         self.draw();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_of_a_page() {
+        // Without a button, pages turn by themselves.
+        for (value, seconds) in [("auto", 10), ("", 10), ("0", 0), ("7", 7), ("-7", 10)] {
+            let mut config = Config::silent();
+            config.parse("a", &format!("[ui]\npage_seconds = {value}\n"));
+            let time = page_time(&config, &Input::default());
+            assert_eq!(time, Duration::from_secs(seconds), "{value}");
+        }
     }
 }

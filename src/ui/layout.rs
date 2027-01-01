@@ -111,6 +111,12 @@ impl Geometry {
         ((self.area.w - self.gutter(columns) * (columns - 1)) / columns).max(1)
     }
 
+    /// Where a column starts. The last one ends where the page does: pixels that cannot be
+    /// shared by all columns are between them.
+    fn column_left(&self, column: i32, columns: i32) -> i32 {
+        column * (self.area.w - self.column_width(columns)) / (columns - 1).max(1)
+    }
+
     fn item_gap(&self) -> i32 {
         self.px(self.measures.item_gap, 1)
     }
@@ -745,7 +751,6 @@ impl Layout<'_> {
         columns: Vec<Vec<Cell>>,
     ) -> Vec<Screen> {
         let count = page.columns.unwrap_or(self.geometry.columns);
-        let across = self.geometry.column_width(count) + self.geometry.gutter(count);
         let mut screens: Vec<Screen> = Vec::new();
         let centered = columns.iter().flatten().any(|cell| cell.kind == Kind::Code);
         for (i, column) in columns.into_iter().enumerate() {
@@ -761,7 +766,14 @@ impl Layout<'_> {
             }
             if let Some(screen) = screens.last_mut() {
                 let g = &self.steps[step];
-                self.place(column, place * across, centered, g, &page.name, screen);
+                self.place(
+                    column,
+                    self.geometry.column_left(place, count),
+                    centered,
+                    g,
+                    &page.name,
+                    screen,
+                );
             }
         }
         screens
@@ -786,13 +798,16 @@ impl Layout<'_> {
         let used = column.iter().map(|c| c.h).sum::<i32>() + gaps * g.item_gap();
         let free = (room - used).max(0);
         let most = g.px(g.measures.item_spread, 0);
-        let (above, extra) = if column.iter().any(|cell| cell.kind == Kind::Code) {
-            (free / (gaps + 2), free / (gaps + 2))
-        } else {
-            let extra = free.checked_div(gaps).unwrap_or(0).min(most);
-            (if centered { (free - gaps * extra) / 2 } else { 0 }, extra)
+        // How much is spread, over how many places. Each ends at its part of the whole, so that
+        // pixels which cannot be shared by all are not left at the end.
+        let has_code = column.iter().any(|cell| cell.kind == Kind::Code);
+        let (spread, places) =
+            if has_code { (free, gaps + 2) } else { (free.min(gaps * most), gaps.max(1)) };
+        let until = |place: i32| spread * place / places;
+        let (mut y, mut passed) = match has_code {
+            true => (until(1), 1),
+            false => (if centered { (free - spread) / 2 } else { 0 }, 0),
         };
-        let mut y = above;
         for cell in column {
             screen.alert |= cell.alert;
             for text in &cell.cut {
@@ -804,7 +819,11 @@ impl Layout<'_> {
             let gap = gap_after(cell.kind, g.item_gap());
             let (dx, dy) = (g.area.x + x, g.area.y + top + y);
             screen.elements.extend(cell.elements.into_iter().map(|e| e.moved(dx, dy)));
-            y += cell.h + if gap > 0 { gap + extra } else { 0 };
+            y += cell.h;
+            if gap > 0 {
+                y += gap + until(passed + 1) - until(passed);
+                passed += 1;
+            }
         }
     }
 }

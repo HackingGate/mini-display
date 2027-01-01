@@ -134,8 +134,8 @@ impl Kind {
         match self {
             Kind::Line | Kind::Break => 0,
             Kind::Row => 2,
-            Kind::Big | Kind::Text | Kind::Caption | Kind::Bar | Kind::Chart => 1,
-            Kind::Bars | Kind::Code => 1,
+            Kind::Big | Kind::Text | Kind::Caption | Kind::Bar => 1,
+            Kind::Chart | Kind::Bars | Kind::Code => 1,
         }
     }
 

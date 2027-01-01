@@ -1,6 +1,9 @@
 //! INI configuration built from several files, later files overriding earlier
 //! ones key by key. A `[page.*]` or `[metric.*]` section is one unit instead: a
 //! later file that contains it replaces it whole.
+//!
+//! No library reads this: the keys of a page repeat and keep their order, and every
+//! message names the file and the line.
 use crate::collect::PICKS;
 use crate::files;
 use crate::input::code_of;
@@ -303,20 +306,20 @@ impl Config {
         parse_int(self.get(section, key)?).filter(|n| (least..=most).contains(n))
     }
 
+    /// The number, if it is in the range that `KNOWN` has for the key. Where "auto" is
+    /// right, it stands for the default as well.
     pub fn int(&self, section: &str, key: &str, default: i64) -> i64 {
         let Some(v) = self.get(section, key) else { return default };
-        parse_int(v).unwrap_or_else(|| {
-            self.bad(section, key, v, "a number");
-            default
-        })
-    }
-
-    /// Like `int`, where "auto" also stands for the default.
-    pub fn int_or_auto(&self, section: &str, key: &str, default: i64) -> i64 {
-        if self.get(section, key) == Some("auto") {
+        if let Some(wanted) = type_of(section, key).and_then(|kind| kind.refuses(v)) {
+            self.bad(section, key, v, &wanted);
             return default;
         }
-        self.int(section, key, default)
+        parse_int(v).unwrap_or_else(|| {
+            if v != "auto" {
+                self.bad(section, key, v, "a number");
+            }
+            default
+        })
     }
 
     pub fn flag(&self, section: &str, key: &str, default: bool) -> bool {
@@ -446,11 +449,7 @@ impl Config {
     pub fn drop_wrong(&mut self) {
         let wanted = |e: &Entry| {
             let (key, value) = e.pair.as_ref().filter(|_| !is_unit(&e.section))?;
-            let is_it = |known: &&(&str, &str, Type)| {
-                same_section(known.0, &e.section) && same_key(known.1, key)
-            };
-            let (_, _, kind) = KNOWN.iter().find(is_it)?;
-            kind.refuses(value)
+            type_of(&e.section, key)?.refuses(value)
         };
         let mut wrong = Vec::new();
         for e in &self.entries {
@@ -478,9 +477,8 @@ impl Config {
 
 /// The most columns that a page can have.
 pub const MOST_COLUMNS: i64 = 8;
-/// Milliseconds.
-pub const LONGEST_FADE: i64 = 10_000;
-pub const LONGEST_SLIDE: i64 = 5000;
+/// 365 days in seconds.
+const YEAR: i64 = 31_536_000;
 /// The code or name of a key, as evtest shows it (such as 116 or KEY_POWER).
 pub fn key_code(text: &str) -> Option<u16> {
     let text = text.trim();
@@ -517,8 +515,7 @@ pub fn parse_pixels(text: &str) -> Option<u64> {
 }
 
 enum Type {
-    Int,
-    /// A number, or "auto".
+    /// "auto", or a number of seconds from 0 to a year.
     Auto,
     Flag,
     Choice(&'static [&'static str]),
@@ -535,8 +532,7 @@ impl Type {
     fn refuses(&self, value: &str) -> Option<String> {
         let fits = match self {
             _ if value.is_empty() => true,
-            Type::Int => parse_int(value).is_some(),
-            Type::Auto => value == "auto" || parse_int(value).is_some(),
+            Type::Auto => value == "auto" || Type::Within(0, YEAR).refuses(value).is_none(),
             Type::Flag => parse_flag(value).is_some(),
             Type::Choice(choices) => choices.contains(&value),
             Type::Within(least, most) => {
@@ -546,7 +542,7 @@ impl Type {
             Type::Text => true,
         };
         (!fits).then(|| match self {
-            Type::Int | Type::Auto => "a number".to_owned(),
+            Type::Auto => format!("auto or a number from 0 to {YEAR}"),
             Type::Flag => "yes or no".to_owned(),
             Type::Choice(choices) => choices.join(", "),
             Type::Within(least, most) => format!("a number from {least} to {most}"),
@@ -576,12 +572,19 @@ pub const SHOWN_AS: &[&str] = &["bytes", "bitrate", "duration", "word", "icon"];
 /// Whether something in `[collect]` runs.
 pub const COLLECT: &[&str] = &["auto", "yes", "no"];
 
-/// Every section and key; see `same_section` and `same_key`.
+fn type_of(section: &str, key: &str) -> Option<&'static Type> {
+    let is_it =
+        |known: &&(&str, &str, Type)| same_section(known.0, section) && same_key(known.1, key);
+    KNOWN.iter().find(is_it).map(|(_, _, kind)| kind)
+}
+
+/// Every section and key; see `same_section` and `same_key`. The limits of a number are only
+/// here: what reads it does not have to look again.
 const KNOWN: &[(&str, &str, Type)] = &[
-    ("screen", "brightness", Type::Int),
-    ("screen", "off_level", Type::Int),
-    ("screen", "fade_in_ms", Type::Within(0, LONGEST_FADE)),
-    ("screen", "fade_out_ms", Type::Within(0, LONGEST_FADE)),
+    ("screen", "brightness", Type::Within(1, 100)),
+    ("screen", "off_level", Type::Within(0, i32::MAX as i64)),
+    ("screen", "fade_in_ms", Type::Within(0, 10_000)),
+    ("screen", "fade_out_ms", Type::Within(0, 10_000)),
     ("screen", "timeout_ac", Type::Auto),
     ("screen", "timeout_battery", Type::Auto),
     ("screen", "power", Type::Text),
@@ -595,8 +598,8 @@ const KNOWN: &[(&str, &str, Type)] = &[
     ("ui", "strip", Type::Flag),
     ("ui", "theme", Type::Text),
     ("ui", "kilobyte", Type::Choice(&["1000", "1024"])),
-    ("ui", "slide_ms", Type::Within(0, LONGEST_SLIDE)),
-    ("ui", "scale", Type::Int),
+    ("ui", "slide_ms", Type::Within(0, 5000)),
+    ("ui", "scale", Type::Within(10, 1000)),
     ("ui", "language", Type::Text),
     ("ui", "icon_fonts", Type::Text),
     ("ui", "font", Type::Text),
@@ -627,8 +630,8 @@ const KNOWN: &[(&str, &str, Type)] = &[
     ("page.", "columns", Type::Within(1, MOST_COLUMNS)),
     ("page.", "item", Type::Text),
     ("metric.", "command", Type::Text),
-    ("metric.", "interval", Type::Int),
-    ("metric.", "timeout", Type::Int),
+    ("metric.", "interval", Type::Within(1, YEAR)),
+    ("metric.", "timeout", Type::Within(1, 60)),
     ("metric.", "file", Type::Text),
     ("metric.", "from", Type::Text),
     ("metric.", "expression", Type::Text),
@@ -641,14 +644,14 @@ const KNOWN: &[(&str, &str, Type)] = &[
     ("metric.", "as", Type::Choice(SHOWN_AS)),
     ("metric.", "scale", Type::Text),
     ("metric.", "offset", Type::Text),
-    ("metric.", "decimals", Type::Int),
+    ("metric.", "decimals", Type::Within(0, 9)),
     ("metric.", "unit", Type::Text),
     ("alert", "*", Type::Text),
     ("text", "*", Type::Text),
     ("icons", "*", Type::Text),
     ("disks", "*", Type::Text),
     ("control", "socket", Type::Text),
-    ("system", "interval", Type::Int),
+    ("system", "interval", Type::Within(1, 3600)),
     ("collect", "battery", Type::Choice(COLLECT)),
     ("collect", "cpu", Type::Choice(COLLECT)),
     ("collect", "disk", Type::Choice(COLLECT)),
@@ -664,7 +667,7 @@ const KNOWN: &[(&str, &str, Type)] = &[
     ("keys", "*", Type::Text),
     ("units", "*", Type::Text),
     ("input", "device", Type::Text),
-    ("input", "hold_ms", Type::Int),
+    ("input", "hold_ms", Type::Within(0, 60_000)),
     ("input", "grab", Type::Flag),
     ("input", "wake_file", Type::Text),
     ("display", "driver", Type::Text),
@@ -678,9 +681,9 @@ const KNOWN: &[(&str, &str, Type)] = &[
     ("display", "rotation", Type::Text),
     ("display", "dc", Type::Text),
     ("display", "reset", Type::Text),
-    ("display", "speed_hz", Type::Int),
-    ("display", "offset_x", Type::Int),
-    ("display", "offset_y", Type::Int),
+    ("display", "speed_hz", Type::Within(0, u32::MAX as i64)),
+    ("display", "offset_x", Type::Within(0, 4096)),
+    ("display", "offset_y", Type::Within(0, 4096)),
     ("display", "mirror_x", Type::Flag),
     ("display", "mirror_y", Type::Flag),
     ("display", "bgr", Type::Flag),
@@ -786,7 +789,7 @@ mod tests {
                 "a:5: [page.p]: header",
                 "[ui] scale: set",
                 "b:6: [none]: unknown section",
-                "[ui] scale = x: expected a number",
+                "[ui] scale = x: expected a number from 10 to 1000",
             ]
         );
     }
@@ -799,6 +802,63 @@ mod tests {
         c.wrong_key("ui", "accent", "unknown key");
         let all: Vec<_> = c.mistakes().iter().map(Mistake::to_string).collect();
         assert_eq!(all, ["a:3: [ui] accent: unknown key"]);
+    }
+
+    /// Every key that the program knows is in the manual, below the name of its section.
+    #[test]
+    fn keys_are_documented() {
+        let manual = include_str!("../docs/configuration.md");
+        for (section, key, kind) in KNOWN {
+            let name =
+                section.strip_suffix('.').map_or(section.to_string(), |s| s.to_owned() + ".NAME");
+            // Some sections have no heading of their own.
+            let start = manual.find(&format!("# `[{name}]`")).unwrap_or_else(|| {
+                assert!(["text", "icons"].contains(section), "[{name}] has no heading");
+                0
+            });
+            let text = manual[start..].split_once('\n').unwrap().1;
+            let text = text.split("\n## ").next().unwrap();
+            assert!(
+                *key == "*"
+                    || text.contains(&format!("`{key}`"))
+                    || text.contains(&format!("`{key} = ")),
+                "[{name}] {key}"
+            );
+            // With its limit, but for those that only keep numbers from being absurd.
+            if let Type::Within(_, most @ ..YEAR) = kind {
+                let mut rows = text.lines().filter(|line| line.contains(&format!("`{key}`")));
+                let has = |line: &str| {
+                    line.split(|c: char| !c.is_ascii_digit()).any(|n| n == most.to_string())
+                };
+                assert!(rows.any(has), "[{name}] {key} can be at most {most}");
+            }
+        }
+    }
+
+    /// What is out of range does not become something else in silence.
+    #[test]
+    fn numbers_have_limits() {
+        for (section, key, kind) in KNOWN {
+            let section =
+                if section.ends_with('.') { format!("{section}x") } else { section.to_string() };
+            let (least, most) = match kind {
+                Type::Within(least, most) => (*least, *most),
+                Type::Auto => (0, YEAR),
+                _ => continue,
+            };
+            let read = |n: i64| {
+                let mut c = Config::silent();
+                c.parse("a", &format!("[{section}]\n{key} = {n}\n"));
+                (c.int(&section, key, -7), c.errors())
+            };
+            assert_eq!([read(least), read(most)], [(least, 0), (most, 0)], "{key}");
+            assert_eq!([read(least - 1), read(most + 1)], [(-7, 1), (-7, 1)], "{key}");
+        }
+        // An empty value is not a wrong one.
+        let mut c = Config::silent();
+        c.parse("a", "[screen]\nbrightness =\ntimeout_ac =\n");
+        c.validate();
+        assert_eq!((c.int("screen", "brightness", 7), c.errors()), (7, 0));
     }
 
     #[test]

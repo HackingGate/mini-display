@@ -227,7 +227,7 @@ impl Collectors {
     /// Starts what supplies the metrics that are `wanted`.
     pub fn start(config: &Config, metrics: &Arc<Metrics>, wanted: Wanted) -> Collectors {
         let control = Arc::new(Control::default());
-        let period = config.int("system", "interval", 2).clamp(1, 3600);
+        let period = config.int("system", "interval", 2);
         let period = Duration::from_secs(period as u64);
         let (mut read, mut tasks, mut streams) = (Vec::new(), Vec::new(), Vec::new());
         let definitions = source::definitions(config);
@@ -385,6 +385,32 @@ mod tests {
         config.parse("a", "[collect]\nwifi = no\nnet = auto\n");
         let all = choose(&config, &Wanted::All);
         assert_eq!(all.map(|b| b.name).collect::<Vec<_>>(), ["cpu", "disk", "battery", "net"]);
+    }
+
+    /// While the screen is off, what collects sleeps longer, and wakes up when it is on again.
+    #[test]
+    fn collects_less_often_while_idle() {
+        let collectors = Collectors { control: Arc::new(Control::default()), threads: Vec::new() };
+        let changes = || {
+            let state = collectors.control.state();
+            (state.idle, state.idle_changes)
+        };
+        for (idle, wanted) in [(false, 0), (true, 1), (true, 1), (false, 2), (true, 3)] {
+            collectors.set_idle(idle);
+            assert_eq!(changes(), (idle, wanted));
+        }
+        let start = Instant::now();
+        assert!(collectors.control.sleep(Duration::from_millis(40)));
+        assert!(start.elapsed() >= Duration::from_millis(200));
+        // Far longer than the test would take. It may begin only after the first change.
+        let control = collectors.control.clone();
+        let sleeper = std::thread::spawn(move || control.sleep(Duration::from_secs(3600)));
+        assert!(wait_for(|| {
+            collectors.set_idle(false);
+            collectors.set_idle(true);
+            sleeper.is_finished()
+        }));
+        assert!(sleeper.join().unwrap(), "it was not told to stop");
     }
 
     #[test]

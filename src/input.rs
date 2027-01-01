@@ -128,7 +128,7 @@ pub struct Keys {
 
 impl Keys {
     pub fn new(config: &Config, pages: &[&str]) -> Keys {
-        let hold = config.int("input", "hold_ms", 800).clamp(0, 60_000);
+        let hold = config.int("input", "hold_ms", 800);
         let hold = Duration::from_millis(hold as u64);
         Keys { keys: parse(config, pages), hold, held: None }
     }

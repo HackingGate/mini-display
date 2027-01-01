@@ -1,3 +1,16 @@
+mini-display (1.0.7) trixie; urgency=medium
+
+  * A QR code is as large as its place allows, with an edge of exactly four
+    modules, so a phone reads it more easily.
+  * Pixels that columns and bars cannot share evenly are spread, and no longer
+    left at one side.
+  * A number out of its range is refused with a warning that names the range,
+    and the value before it or the default counts. Until now another number was
+    used in silence, and --settings told the wrong one.
+  * Screenshots are smaller files.
+
+ -- HackingGate <i@hackinggate.com>  Fri, 01 Jan 2027 17:52:41 +0900
+
 mini-display (1.0.6) trixie; urgency=medium
 
   * The battery in the header is no longer green while it runs down on external

@@ -32,8 +32,40 @@ repos:
         entry: tests/build_and_test.sh
         language: script
         pass_filenames: false
-        files: '^(Cargo\.(toml|lock)$|README\.md$|src/|tests/|data/|docs/)'
+        files: '^(Cargo\.(toml|lock)$|README\.md$|src/|tests/|data/|docs/|etc/|debian/|fuzz/Cargo\.lock$|\.github/workflows/)'
         stages: [pre-push, manual]
+
+      # Draws docs/pages.png again when the pages look different, and stops the commit, so that
+      # somebody looks at it. "build-and-test" compares it once more.
+      - id: picture
+        name: docs/pages.png is what the program draws
+        entry: docs/pages.py --update
+        language: script
+        pass_filenames: false
+        files: '^(Cargo\.lock$|README\.md$|src/|data/|docs/(examples/|pages\.))'
+        stages: [pre-commit]
+
+      # Needs QEMU, cpio and /dev/kvm, which the runners of CI do not promise.
+      - id: virtual-display
+        name: pages come to the display of a virtual machine
+        entry: sh -c 'cargo build --locked --quiet && tests/virtual_display.py target/debug/mini-display'
+        language: system
+        pass_filenames: false
+        files: '^(src/display/|tests/virtual_display\.py$)'
+        stages: [pre-push]
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        args: [--severity=warning]
+        files: '\.sh$'
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--isolated, "--select=E,F,W", --line-length=100]
 
   - repo: https://github.com/HackingGate/uphold
     rev: v1.76.0

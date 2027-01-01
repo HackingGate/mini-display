@@ -150,13 +150,13 @@ impl Spi {
         }
 
         let number = |key| config.int("display", key, 0);
-        let offset = |key| number(key).clamp(0, 4096) as i32;
+        let offset = |key| number(key) as i32;
         let bufsiz = files::number("/sys/module/spidev/parameters/bufsiz");
         let mut panel = Spi {
             device: spi,
             dc,
             _reset: reset,
-            speed_hz: u32::try_from(number("speed_hz")).unwrap_or(0),
+            speed_hz: number("speed_hz") as u32,
             chunk: bufsiz
                 .and_then(|n| usize::try_from(n).ok())
                 .filter(|n| *n >= 256)

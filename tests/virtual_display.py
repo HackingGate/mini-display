@@ -3,7 +3,7 @@
 
 Usage: virtual_display.py MINI_DISPLAY
 
-Needs x86-64, QEMU, /dev/kvm, and the kernel that runs with its virtio_gpu module.
+Needs x86-64, QEMU, cpio, /dev/kvm, and the kernel that runs with its virtio_gpu module.
 """
 import json
 import os
@@ -47,24 +47,17 @@ CONFIGS = {
 }
 
 
-def archive(files):
+def archive(files, tree):
     """What the kernel unpacks as its first file system, from paths and contents."""
-    out, seen = bytearray(), set()
-
-    def add(name, mode, content=b""):
-        fields = [len(seen), mode, 0, 0, 1, 0, len(content), 0, 0, 0, 0, len(name) + 1, 0]
-        out.extend(b"070701" + b"".join(b"%08X" % n for n in fields) + name.encode() + b"\0")
-        out.extend(bytes(-len(out) % 4) + content)
-        out.extend(bytes(-len(out) % 4))
-        seen.add(name)
-
     for path, content in files.items():
-        for parent in reversed(pathlib.PurePath(path).parents):
-            if str(parent) not in seen | {"."}:
-                add(str(parent), 0o040755)
-        add(path, 0o100755, content)
-    add("TRAILER!!!", 0)
-    return bytes(out)
+        file = tree / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(content)
+        file.chmod(0o755)
+    names = "\n".join(str(path.relative_to(tree)) for path in sorted(tree.rglob("*")))
+    command = ["cpio", "--quiet", "-o", "-H", "newc", "-R", "0:0"]
+    return subprocess.run(command, input=names.encode(), cwd=tree, capture_output=True,
+                          check=True).stdout
 
 
 def with_libraries(name, program):
@@ -118,7 +111,7 @@ def run(exe):
     said, color = {}, None
     with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as control:
         tmp = pathlib.Path(tmp)
-        (tmp / "first").write_bytes(archive(first_files(exe, kernel)))
+        (tmp / "first").write_bytes(archive(first_files(exe, kernel), tmp / "tree"))
         control.bind(str(tmp / "control"))
         control.listen()
         vm = subprocess.Popen(

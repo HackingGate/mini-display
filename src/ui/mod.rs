@@ -13,7 +13,7 @@ pub use layout::SafeArea;
 pub use page::texts;
 pub use theme::{basic as colors, sizes};
 
-use crate::config::{Config, LONGEST_SLIDE};
+use crate::config::Config;
 use crate::display::Output;
 use crate::files::Dirs;
 use crate::live::Chart;
@@ -86,7 +86,7 @@ impl Setup {
         let pages = page::parse(config, &look.words, &look.icons, &colors);
         let limits = Limits::new(config, &colors);
         let measures = Measures::new(config);
-        let slide = config.within("ui", "slide_ms", 0, LONGEST_SLIDE).unwrap_or(240);
+        let slide = config.int("ui", "slide_ms", 240);
         let slide = Duration::from_millis(slide as u64);
         let shown = |key| config.flag("ui", key, true);
         let top = Top { header: shown("header"), strip: shown("strip") };
@@ -476,6 +476,33 @@ mod tests {
         changed("[page.big]\nitem = big | {icon:down} | net.rx_rate\nitem = text | {net.ip}", size)
     }
 
+    /// A screen with rounded corners, and a header that is nearly full.
+    fn with_header() -> (Ui, Metrics) {
+        let mut config = defaults();
+        config.parse(
+            "test",
+            "[ui]\nlanguage = en\nfont_fallback =\n\
+             status_right = [{internet.icon} ][{battery.number} ]{t}",
+        );
+        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
+        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
+        let ui = Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
+        let m = Metrics::default();
+        demo(&m, 1, Supply::Plugged);
+        m.icon("internet.icon", "net-cable");
+        (ui, m)
+    }
+
+    /// The picture as it would be if nothing had been painted before.
+    fn painted_at_once(ui: &mut Ui) -> Memory {
+        let mut fresh = Memory::new((ui.width, ui.height));
+        let painter = Painter::new(ui.setup.colors.background);
+        let used = std::mem::replace(&mut ui.painter, painter);
+        ui.draw(&mut fresh).unwrap();
+        ui.painter = used;
+        fresh
+    }
+
     /// A short round bar leaves nothing behind when it is gone.
     #[test]
     fn paints_no_leftovers_of_a_short_bar() {
@@ -487,11 +514,7 @@ mod tests {
             m.number("cpu.percent", percent, 0, "%");
             ui.refresh(&m);
             ui.draw(&mut out).unwrap();
-            let mut fresh = Memory::new(size);
-            let painter = Painter::new(ui.setup.colors.background);
-            let used = std::mem::replace(&mut ui.painter, painter);
-            ui.draw(&mut fresh).unwrap();
-            ui.painter = used;
+            let fresh = painted_at_once(&mut ui);
             assert!(out.pixels == fresh.pixels, "{percent} %");
         }
     }
@@ -518,11 +541,7 @@ mod tests {
                 if ui.slide.is_some() {
                     continue; // the time it takes would make a difference
                 }
-                let mut fresh = Memory::new(size);
-                let painter = Painter::new(ui.setup.colors.background);
-                let used = std::mem::replace(&mut ui.painter, painter);
-                ui.draw(&mut fresh).unwrap();
-                ui.painter = used;
+                let fresh = painted_at_once(&mut ui);
                 // A curve that the edge of a painted area cuts can differ by the
                 // least that a color can. A leftover differs far more.
                 let near = |(a, b): (&u16, &u16)| {
@@ -749,19 +768,7 @@ mod tests {
     /// does not move it, and it gets a little smaller before it takes two lines.
     #[test]
     fn keeps_the_header_on_one_line() {
-        let mut config = defaults();
-        config.parse(
-            "test",
-            "[ui]\nlanguage = en\nfont_fallback =\n\
-             status_right = [{internet.icon} ][{battery.number} ]{t}",
-        );
-        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
-        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
-        let mut ui =
-            Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
-        let m = Metrics::default();
-        demo(&m, 1, Supply::Plugged);
-        m.icon("internet.icon", "net-cable");
+        let (mut ui, m) = with_header();
         m.icon("battery.number", &crate::icons::numbered(100., false));
         let show = |ui: &mut Ui, time: &str| {
             m.text("t", time);
@@ -778,19 +785,7 @@ mod tests {
 
     #[test]
     fn keeps_the_header_while_charging_and_restores_it() {
-        let mut config = defaults();
-        config.parse(
-            "test",
-            "[ui]\nlanguage = en\nfont_fallback =\n\
-             status_right = [{internet.icon} ][{battery.number} ]{t}",
-        );
-        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
-        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
-        let mut ui =
-            Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
-        let m = Metrics::default();
-        demo(&m, 1, Supply::Plugged);
-        m.icon("internet.icon", "net-cable");
+        let (mut ui, m) = with_header();
         let show = |ui: &mut Ui, percent, charging, time: &str| {
             m.text("t", time);
             m.icon("battery.number", &crate::icons::numbered(percent, charging));
@@ -1001,6 +996,7 @@ mod tests {
             let top = ui.body_top;
             (items, Area { y: top, h: ui.geometry.area.bottom() - top, ..ui.geometry.area })
         };
+        let made = |length: usize| super::code::Code::new(&"x".repeat(length)).unwrap();
         for size in [(172, 320), (240, 240), (240, 320), (135, 240)] {
             for length in [30, 60, 130] {
                 let (items, page) = places(length, "item = text | A", size);
@@ -1009,7 +1005,9 @@ mod tests {
                     [code.y - page.y, name.y - code.bottom(), page.bottom() - name.bottom()];
                 let even = spaces.iter().all(|s| *s >= 0 && (s - spaces[0]).abs() < 8);
                 assert!(even, "{size:?} {length}: {spaces:?}");
-                let fills = code.w == page.w || spaces[0] < 8;
+                // Modules of one size leave less than a pixel for each of them.
+                let most = made(length).side(page.w);
+                let fills = code.w == most || spaces[0] < 8 + code.w / 9;
                 assert!(fills && code.w == code.h, "{size:?} {length}: {code:?} {page:?}");
             }
         }
@@ -1018,6 +1016,12 @@ mod tests {
         let middle = |area: Area| area.y + area.h / 2;
         assert!(items[1].x >= items[0].right());
         assert!(items.iter().all(|i| (middle(*i) - middle(page)).abs() < 3), "{items:?} {page:?}");
+        // So are two of them, with as much above as below.
+        let two = "columns = 2\nitem = break\nitem = text | A\nitem = text | B\n\
+                   [layout]\nitem_spread = 8";
+        let (items, page) = places(30, two, (480, 320));
+        let (above, below) = (items[1].y - page.y, page.bottom() - items[2].bottom());
+        assert!(above > 20 && (above - below).abs() <= 1, "{items:?} {page:?}");
         // A dense one has the page for itself rather than modules that no phone reads.
         let (items, _) = places(130, "item = text | A\nitem = text | B", (128, 160));
         assert!(items.len() == 1 && items[0].w > 100, "{items:?}");
@@ -1027,6 +1031,104 @@ mod tests {
         small.refresh(&m);
         let problems: Vec<_> = small.problems().collect();
         assert!(!problems.is_empty() && !problems.join(" ").contains("secret"), "{problems:?}");
+    }
+
+    /// What is in the code can be read from a picture of the whole screen, at the size of any
+    /// panel that has room for it.
+    #[test]
+    fn codes_can_be_read_from_the_screen() {
+        let sizes = [(172, 320), (320, 172), (240, 240), (135, 240), (480, 320), (800, 480)];
+        for size in sizes {
+            for length in [1, 30, 60, 100] {
+                let (mut ui, m) = changed(
+                    "[ui]\npages = one\n[page.one]\nitem = qr | {x}\nitem = text | Name",
+                    size,
+                );
+                let text: String = ('!'..='z').cycle().take(length).collect();
+                m.text("x", &text);
+                ui.refresh(&m);
+                let mut out = Memory::new(size);
+                ui.draw(&mut out).unwrap();
+                // The five bits of blue.
+                let light: Vec<u8> = out.pixels.iter().map(|v| (*v as u8 & 31) << 3).collect();
+                let mut reader = quircs::Quirc::new();
+                let read = reader.identify(size.0 as usize, size.1 as usize, &light);
+                let read: Vec<_> =
+                    read.map(|code| code.unwrap().decode().map(|read| read.payload)).collect();
+                let is_read = matches!(&read[..], [Ok(one)] if one == text.as_bytes());
+                assert!(is_read, "{size:?} {length}: {read:?}");
+            }
+        }
+    }
+
+    /// What the header and the battery show changes all the time, and nothing may move for it.
+    #[test]
+    fn values_move_nothing_in_the_header() {
+        for size in [(172, 320), (240, 240), (320, 240), (480, 320), (128, 64)] {
+            for battery in ["battery.icon", "battery.number"] {
+                let (mut ui, m) =
+                    changed(&format!("[ui]\nstatus_right = {{net}} {{{battery}}} {{t}}\n"), size);
+                let mut usual = None;
+                let mut look = |net: &str, percent: u8, charging: bool, time: &str| {
+                    demo(&m, 1, Supply::Battery);
+                    let percent = f64::from(percent);
+                    m.icon("battery.icon", crate::icons::battery_level(percent, charging));
+                    m.icon("battery.number", &crate::icons::numbered(percent, charging));
+                    m.icon("net", net);
+                    m.text("t", time);
+                    ui.refresh(&m);
+                    let left = ui.header.iter().map(|e| e.area.x).min();
+                    let right = ui.header.iter().map(|e| e.area.right()).max();
+                    // Where the status starts, which is after the title.
+                    let status = ui.header[1].area.x;
+                    let now = (left, right, status, ui.body_top, ui.tight.0);
+                    let at = format!("{size:?} {net} {battery} {percent} {charging} {time}");
+                    assert_eq!(*usual.get_or_insert(now), now, "{at}");
+                };
+                for percent in 0..=100 {
+                    look("net-cable", percent, false, "11:11");
+                    look("net-cable", percent, true, "11:11");
+                }
+                for digit in '0'..='9' {
+                    look("net-cable", 50, false, &"dd:dd".replace('d', &digit.to_string()));
+                }
+                let levels = ["", "-1", "-2", "-3", "-4"];
+                for net in ["net-wifi", "net-mobile"] {
+                    levels.iter().for_each(|l| look(&format!("{net}{l}"), 50, false, "11:11"));
+                }
+                look("net-none", 50, false, "11:11");
+            }
+        }
+    }
+
+    /// Whatever the size of the panel, pixels that cannot be shared evenly are nowhere at the
+    /// end: the last column ends where the header does, and the last item where the page does.
+    #[test]
+    fn leftover_pixels_are_shared() {
+        for (width, height) in (100..1100).step_by(37).zip((90..700).step_by(23)) {
+            for columns in 1..=8 {
+                let bars = "item = bars | | x\nitem = break\n".repeat(columns);
+                let page = format!(
+                    "[ui]\npages = one, two\n[layout]\nitem_spread = 1000\n\
+                     [page.one]\ncolumns = {columns}\n{bars}\
+                     [page.two]\ncolumns = 1\n{}",
+                    "item = bar | | x\n".repeat(columns + 1)
+                );
+                let (mut ui, m) = changed(&page, (width, height));
+                m.number("x", 1.0, 0, "");
+                ui.refresh(&m);
+                let (area, at) = (ui.geometry.area, format!("{width}x{height}, {columns}"));
+                let ends = |page: usize| {
+                    let shown = ui.screens.iter().find(|s| s.page == page).unwrap();
+                    let areas = shown.elements.iter().map(|e| e.area);
+                    areas.reduce(|all, one| all.around(&one)).unwrap()
+                };
+                assert_eq!((ends(0).x, ends(0).right()), (area.x, area.right()), "{at}");
+                if ui.screens.iter().filter(|s| s.page == 1).count() == 1 {
+                    assert_eq!(ends(1).bottom(), area.bottom(), "{at}");
+                }
+            }
+        }
     }
 
     /// A code holds exactly what the metrics are, or it is not shown.

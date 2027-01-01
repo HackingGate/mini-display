@@ -23,6 +23,13 @@ allows = "| Key | Meaning |\n|---|---|\n| `a` | The size of the text |\n"
 expect = "name-it-in-every-row"
 
 [[probe]]
+id = "uphold-scan"
+path = "src/probe.rs"
+refuses = "const POLYNOMIAL: u32 = 0xEDB88320;\n"
+allows = "const RED: u32 = 0xED8832;\n"
+expect = "no-hand-written-codec"
+
+[[probe]]
 id = "trailing-whitespace"
 path = "docs/probe.md"
 refuses = "a line with a space at its end \n"
@@ -39,6 +46,24 @@ id = "check-yaml"
 path = "probe.yaml"
 refuses = "a: [1\n"
 allows = "a: [1]\n"
+
+[[probe]]
+id = "typos"
+path = "docs/probe.md"
+refuses = "The colo\u0075r of a value.\n"
+allows = "The color of a value.\n"
+
+[[probe]]
+id = "shellcheck"
+path = "tests/probe.sh"
+refuses = "#!/bin/sh\ncd /tmp\nls\n"
+allows = "#!/bin/sh\ncd /tmp || exit\nls\n"
+
+[[probe]]
+id = "ruff-check"
+path = "tests/probe.py"
+refuses = "import os\n"
+allows = "import os\n\nprint(os.name)\n"
 
 [[probe]]
 id = "taplo-format"

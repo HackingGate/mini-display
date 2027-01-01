@@ -1,5 +1,8 @@
 //! Questions to the kernel over netlink. Everything that comes back is read
 //! with checked lengths, so a message that makes no sense gives no values.
+//!
+//! The few questions of this program need two kinds of messages. The numbers and sizes are
+//! those of the kernel's headers, and fuzzing looks for what the lengths could break.
 use linux_raw_sys::netlink as raw;
 use rustix::io::Errno;
 use rustix::net::{

@@ -89,11 +89,30 @@ rule = "build-and-test"
 
 # `--locked` compares Cargo.lock with what follows from Cargo.toml. A test compares
 # docs/pages.png, and the line in README.md that describes it, with what docs/pages.py makes
-# of this program. Only the page in Japanese is left out, which depends on the fonts of the
-# machine that draws it.
+# of this program. Only the page in Japanese is left out on a machine with another font for it
+# than the one that drew it.
 [[enforce]]
 principle = "reproducible-derived-state"
 rule = "build-and-test"
+
+# tests/test_docs.py compares what documents repeat of the sources: defaults, versions, lists
+# of files and options, and claims of what is tested.
+[[enforce]]
+principle = "single-authoritative-source"
+rule = "build-and-test"
+
+# Tests draw the pages at many sizes of a panel, and look at the result: no text is cut off,
+# a QR code can be read from the picture, nothing in the header moves when a value changes, and
+# pixels that cannot be shared evenly are not left at the right or at the bottom.
+[[enforce]]
+principle = "observe-the-rendered-interface"
+rule = "build-and-test"
+
+# What gives away a checksum or an encoding made again. Where a library was not taken for
+# something else, the reason stands beside the code.
+[[enforce]]
+principle = "reuse-maintained-components"
+rule = "no-hand-written-codec"
 
 [[enforce]]
 principle = "chestertons-fence"
@@ -128,6 +147,7 @@ include_domains = [
   "architecture",
   "data",
   "evolution",
+  "interfaces",
   "performance",
   "reliability",
   "security",

@@ -1,11 +1,12 @@
 //! Screen on and off: backlight fades and the inactivity timeout.
-use crate::config::{Config, LONGEST_FADE};
+use crate::config::Config;
 use crate::display::Output;
 use crate::files;
 use crate::metrics::Metrics;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+const LIGHTS: &str = "/sys/class/backlight";
 /// The whole of the configured brightness.
 const FULL: i64 = 1000;
 
@@ -20,13 +21,13 @@ pub struct Backlight {
 }
 
 impl Backlight {
-    /// `name` is that of a backlight, "auto" or "none".
-    fn find(config: &Config, external: bool) -> Option<Backlight> {
+    /// The one of those in `lights` that the settings name.
+    fn find(config: &Config, external: bool, lights: &str) -> Option<Backlight> {
         let name = config.get("screen", "backlight").unwrap_or("auto");
         if name == "none" || (external && name == "auto") {
             return None;
         }
-        let all = std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten();
+        let all = std::fs::read_dir(lights).into_iter().flatten().flatten();
         let mut all: Vec<_> = all.map(|e| e.path()).collect();
         all.sort();
         let is_named = |dir: &Path| name == "auto" || dir.file_name().is_some_and(|n| n == name);
@@ -42,8 +43,8 @@ impl Backlight {
         Some(Backlight {
             dir,
             max,
-            off_level: config.int("screen", "off_level", 0).clamp(0, max),
-            brightness: config.int("screen", "brightness", 40).clamp(1, 100),
+            off_level: config.int("screen", "off_level", 0).min(max),
+            brightness: config.int("screen", "brightness", 40),
             failed: false,
         })
     }
@@ -112,13 +113,9 @@ impl Settings {
     fn new(config: &Config, can_wake: bool) -> Settings {
         let timeout = |key, default| {
             let default = if can_wake { default } else { 0 };
-            Duration::from_secs(config.int_or_auto("screen", key, default).max(0) as u64)
+            Duration::from_secs(config.int("screen", key, default) as u64)
         };
-        let time = |key, default| {
-            Duration::from_millis(
-                config.within("screen", key, 0, LONGEST_FADE).unwrap_or(default) as u64
-            )
-        };
+        let time = |key, default| Duration::from_millis(config.int("screen", key, default) as u64);
         let wake_on = config.list("screen", "wake_on").into_iter();
         Settings {
             fade_in: time("fade_in_ms", 300),
@@ -160,7 +157,7 @@ pub fn metrics(config: &Config) -> impl Iterator<Item = &str> {
 impl Screen {
     /// An `external` display does not use the machine's backlight.
     pub fn new(config: &Config, external: bool, can_wake: bool) -> Screen {
-        let mut backlight = Backlight::find(config, external);
+        let mut backlight = Backlight::find(config, external, LIGHTS);
         if let Some(light) = &mut backlight {
             light.set_level(0);
             if light.off_level > 0 {
@@ -196,7 +193,7 @@ impl Screen {
             // What only the new settings know is no news.
             watch.last = before.or(now);
         }
-        let old = std::mem::replace(&mut self.backlight, Backlight::find(config, external));
+        let old = std::mem::replace(&mut self.backlight, Backlight::find(config, external, LIGHTS));
         if let Some(light) = &mut self.backlight {
             light.set_level(self.level);
             light.set_power(self.on || self.fade.is_some() || light.off_level > 0);
@@ -327,6 +324,32 @@ mod tests {
         assert_eq!(light(255, 0).level(0), 0);
         assert_eq!(light(1, 0).level(FULL), 1);
         assert_eq!(light(255, 1).level(0), 1);
+    }
+
+    #[test]
+    fn finds_the_backlight() {
+        let root = std::env::temp_dir().join(format!("mini-display-lights-{}", std::process::id()));
+        for (name, max) in [("a", "200"), ("b", "10")] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            std::fs::write(root.join(name).join("max_brightness"), max).unwrap();
+        }
+        let find = |name, external| {
+            let mut c = Config::silent();
+            c.parse(
+                "a",
+                &format!("[screen]\nbacklight = {name}\nbrightness = 50\noff_level = 99\n"),
+            );
+            let light = Backlight::find(&c, external, root.to_str().unwrap())?;
+            Some((light.max, light.level(FULL), light.off_level))
+        };
+        let found = [("auto", false), ("b", false), ("b", true), ("auto", true), ("none", false)]
+            .map(|(name, external)| find(name, external));
+        let gone = find("c", false);
+        std::fs::remove_dir_all(&root).unwrap();
+        // The level while it is off is never above what the light can take.
+        let (a, b) = (Some((200, 100, 99)), Some((10, 10, 10)));
+        assert_eq!(found, [a, b, b, None, None]);
+        assert_eq!(gone, None);
     }
 
     #[test]

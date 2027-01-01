@@ -1,0 +1,4 @@
+# For tests/mutants.sh. Other values of a message or a debug text are no mistakes.
+exclude_re = ["impl (Debug|Display) for"]
+# A test that takes twice as long as without the mistake will not end.
+timeout_multiplier = 2.0
