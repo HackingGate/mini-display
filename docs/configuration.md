@@ -123,7 +123,7 @@ Pages that turn by themselves do not.
 ## `[colors]`
 
 Six colors are what the others are made of: `background`, `foreground`, `dim`, `accent`, `alert`
-and `charging`, which is that of the battery icon on external power, through [`[tint]`](#tint).
+and `charging`, which is that of the battery icon on external power while the battery does not run down, through [`[tint]`](#tint).
 Then there are those of the parts of the screen: `title`, `caption`, `lead` and `unit` (what is before
 and after a large number), `bar`, `chart`, `track` (the empty part of a bar, and other pages'
 segments), `line`, `strip` and `strip_alert`. Any other key is a color of your own, for
