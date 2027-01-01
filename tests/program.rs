@@ -658,7 +658,9 @@ fn example_makes_codes_for_all_networks() {
          bss=b\nssid=Both\nwpa=2\nwpa_key_mgmt=WPA-PSK SAE\nsae_password=no\nwpa_passphrase=old\n\
          bss=c\nssid=Raw\nwpa=2\nwpa_psk=12\nbss=d\nssid=T\tb\n\
          bss=e\nssid=Bar\nwpa=2\nsae_password=a|b|vlanid=3|id=c\n\
-         bss=f\nssid2=\"Say \"hi\"\"\nwpa=2\nwpa_passphrase=quoted\nbss=g\nssid2=4142\n",
+         bss=f\nssid2=\"Say \"hi\"\"\nwpa=2\nwpa_passphrase=quoted\nbss=g\nssid2=4142\n\
+         bss=h\nssid=Old\nwep_default_key=0\nwep_key0=\"12345\"\n\
+         bss=i\nssid=Older\nieee8021x=1\nwep_key_len_unicast=13\n",
     );
     let mut example = Config::default();
     example.load(&source("docs/examples/wifi-qr.ini")).unwrap();
