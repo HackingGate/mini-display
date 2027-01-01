@@ -30,9 +30,13 @@ impl Code {
     }
 
     /// The side of the largest square for this code in so much room, with the edges; 0 if
-    /// there is too little. It fills the room, unless the modules are so small that this
+    /// there is too little. Modules of one size leave some of the room, which is no part of
+    /// the edge: that is as wide around every code. Smaller ones fill the room, unless this
     /// makes them hard to read.
     pub fn side(&self, room: i32) -> i32 {
+        if let Some(module) = self.whole(room) {
+            return (self.size + 2 * QUIET) * module;
+        }
         if self.is_readable(room) {
             return room;
         }
@@ -89,7 +93,10 @@ mod tests {
         assert_eq!(modules, code.dark.iter().filter(|dark| **dark).count() as i32);
         for room in 0..300 {
             let side = code.side(room);
-            assert!(side <= room && (side == room || !code.is_readable(side)), "{room}");
+            let fills = side == room || !code.is_readable(side) || code.whole(room).is_some();
+            assert!(side <= room && fills, "{room}");
+            // No more room would be lost than one pixel for each module.
+            assert!(side == 0 || room - side < code.size + 2 * QUIET, "{room}");
             if side == 0 {
                 continue;
             }
@@ -97,11 +104,13 @@ mod tests {
             let widths: Vec<_> = places.windows(2).map(|pair| pair[1] - pair[0]).collect();
             let (least, most) = (widths.iter().min().unwrap(), widths.iter().max().unwrap());
             assert!(*least > 0 && most - least <= i32::from(code.is_readable(side)), "{room}");
-            // The edges are the same on both sides, but for a pixel, and wide enough.
+            // The edges are the same on both sides, and as wide as the standard asks, or at
+            // least wider than a module.
             let after = side - places[code.size as usize];
             if code.whole(side).is_some() {
-                assert!(least == most && places[0] >= QUIET * least, "{room}");
-                assert!((0..=1).contains(&(after - places[0])), "{room}");
+                assert_eq!(code.whole(side), code.whole(room), "{room}");
+                assert!(least == most, "{room}");
+                assert_eq!([places[0], after], [QUIET * least; 2], "{room}");
             } else {
                 assert!(after == places[0] && places[0] > *least, "{room}");
             }

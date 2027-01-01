@@ -1001,6 +1001,7 @@ mod tests {
             let top = ui.body_top;
             (items, Area { y: top, h: ui.geometry.area.bottom() - top, ..ui.geometry.area })
         };
+        let made = |length: usize| super::code::Code::new(&"x".repeat(length)).unwrap();
         for size in [(172, 320), (240, 240), (240, 320), (135, 240)] {
             for length in [30, 60, 130] {
                 let (items, page) = places(length, "item = text | A", size);
@@ -1009,7 +1010,9 @@ mod tests {
                     [code.y - page.y, name.y - code.bottom(), page.bottom() - name.bottom()];
                 let even = spaces.iter().all(|s| *s >= 0 && (s - spaces[0]).abs() < 8);
                 assert!(even, "{size:?} {length}: {spaces:?}");
-                let fills = code.w == page.w || spaces[0] < 8;
+                // Modules of one size leave less than a pixel for each of them.
+                let most = made(length).side(page.w);
+                let fills = code.w == most || spaces[0] < 8 + code.w / 9;
                 assert!(fills && code.w == code.h, "{size:?} {length}: {code:?} {page:?}");
             }
         }
