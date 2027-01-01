@@ -151,7 +151,9 @@ fn rounded(to: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32) {
 /// with room for two digits and the sign, or for a full battery, which goes without the sign.
 fn battery(font: &Font, number: &str, sign: Option<Icon>, charging: bool) -> Option<Icon> {
     const DIGITS: f32 = 0.8;
-    const SIGN: f32 = 0.62;
+    const SIGN: f32 = 0.5;
+    /// Between the number and the sign, which would look like one shape.
+    const SPACE: f32 = 0.075;
     const HEIGHT: f32 = 0.9;
     const ROOM: f32 = 0.16;
     let scale = DIGITS / f32::from(font.units_per_em());
@@ -171,7 +173,7 @@ fn battery(font: &Font, number: &str, sign: Option<Icon>, charging: bool) -> Opt
     // The middle of the digits around it.
     let middle = -high / DIGITS / 2.0;
     let digits = width(number)?;
-    let after = sign.as_ref().map_or(0.0, |sign| sign.width * SIGN);
+    let after = sign.as_ref().map_or(0.0, |sign| SPACE + sign.width * SIGN);
     // Two of the widest digit: in many fonts they differ.
     let widest = ('0'..='9').map(|c| Some(glyph(c)?.1)).try_fold(0.0, |most, w| Some(w?.max(most)));
     let two = 2.0 * widest?;
@@ -196,7 +198,7 @@ fn battery(font: &Font, number: &str, sign: Option<Icon>, charging: bool) -> Opt
     for (path, _) in sign.iter().flat_map(|sign| &sign.parts) {
         let bounds = path.bounds();
         let down = middle - (bounds.top() + bounds.bottom()) / 2.0 * SIGN;
-        let place = Transform::from_scale(SIGN, SIGN).post_translate(start + room, down);
+        let place = Transform::from_scale(SIGN, SIGN).post_translate(start + room + SPACE, down);
         shape.push_path(&path.clone().transform(place)?);
     }
     let mut end = PathBuilder::new();
