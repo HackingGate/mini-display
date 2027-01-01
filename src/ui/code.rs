@@ -1,9 +1,13 @@
 //! QR codes, which a phone reads from the screen.
 use qrcodegen::{QrCode, QrCodeEcc};
 
-/// Half modules that are light on each side of a code. The standard asks for 4 modules.
-/// Readers find a code on a dark screen as well with 1 or 2, though not with none, and
-/// larger modules, for which this leaves room, help them more.
+/// Modules that are light on each side of a code, as the standard asks. Some phones do not
+/// find a code on a dark screen with fewer, or one whose modules differ in size.
+const QUIET: i32 = 4;
+/// Pixels from which on modules are all of one size and have that edge. Smaller ones would
+/// lose too much of their size to it.
+const WHOLE: i32 = 3;
+/// Half modules that are light on each side of a code with smaller modules.
 const EDGE: i32 = 3;
 /// Half pixels of a module from which on a phone reads a code with ease.
 const READABLE: i32 = 5;
@@ -26,8 +30,8 @@ impl Code {
     }
 
     /// The side of the largest square for this code in so much room, with the edges; 0 if
-    /// there is too little. It fills the room, with modules that differ by a pixel,
-    /// unless they are so small that this makes them hard to read.
+    /// there is too little. It fills the room, unless the modules are so small that this
+    /// makes them hard to read.
     pub fn side(&self, room: i32) -> i32 {
         if self.is_readable(room) {
             return room;
@@ -41,8 +45,19 @@ impl Code {
         2 * side >= READABLE * (self.size + EDGE)
     }
 
+    /// The pixels of each module in a square with this side, if all can have the same and
+    /// the edge is as wide as the standard asks.
+    fn whole(&self, side: i32) -> Option<i32> {
+        Some(side / (self.size + 2 * QUIET)).filter(|module| *module >= WHOLE)
+    }
+
     /// Where the modules start in a square with this side, and where the last one ends.
+    /// Small ones differ by a pixel, to be as large as there is room.
     pub fn places(&self, side: i32) -> Vec<i32> {
+        if let Some(module) = self.whole(side) {
+            let edge = (side - self.size * module) / 2;
+            return (0..=self.size).map(|i| edge + i * module).collect();
+        }
         let all = 2 * (self.size + EDGE);
         let edge = (2 * EDGE * side + all) / (2 * all);
         let inner = side - 2 * edge;
@@ -82,9 +97,14 @@ mod tests {
             let widths: Vec<_> = places.windows(2).map(|pair| pair[1] - pair[0]).collect();
             let (least, most) = (widths.iter().min().unwrap(), widths.iter().max().unwrap());
             assert!(*least > 0 && most - least <= i32::from(code.is_readable(side)), "{room}");
-            // The edges are the same on both sides, and wide enough.
-            assert_eq!(places[0], side - places[code.size as usize], "{room}");
-            assert!(places[0] > *least, "{room}");
+            // The edges are the same on both sides, but for a pixel, and wide enough.
+            let after = side - places[code.size as usize];
+            if code.whole(side).is_some() {
+                assert!(least == most && places[0] >= QUIET * least, "{room}");
+                assert!((0..=1).contains(&(after - places[0])), "{room}");
+            } else {
+                assert!(after == places[0] && places[0] > *least, "{room}");
+            }
         }
         // The corner that a camera looks for.
         assert_eq!(code.runs().next(), Some((0, 0, 7)));
