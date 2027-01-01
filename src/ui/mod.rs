@@ -1111,7 +1111,10 @@ mod tests {
             (16.0, "Discharging", 0.0, normal),
             (15.0, "Discharging", 0.0, alert),
             (15.0, "Discharging", 1.0, alert),
-            (90.0, "Discharging", 1.0, charging),
+            // The cable supplies less than the machine needs.
+            (90.0, "Discharging", 1.0, normal),
+            (90.0, "Charging", 1.0, charging),
+            (90.0, "Not charging", 1.0, charging),
             (15.0, "Charging", 1.0, charging),
             (15.0, "Not charging", 1.0, charging),
             (15.0, "Not charging", 0.0, alert),
