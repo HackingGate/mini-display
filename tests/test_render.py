@@ -1,5 +1,5 @@
-"""Renders the default pages, and one with every kind of item, at one size and looks at the pixels. The program
-itself reports text that is cut off; any message fails the test.
+"""Renders the default pages, and one with every kind of item, at one size and looks at the
+pixels. The program itself reports text that is cut off; any message fails the test.
 
 Usage: test_render.py MINI_DISPLAY DATA_DIR WIDTHxHEIGHT [TEXT_SCALE_PERCENT [LANGUAGE]]
 """

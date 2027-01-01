@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Draws pages.png, the picture in README.md, and writes what it shows below it.
 
-Usage: pages.py [--check] [MINI_DISPLAY]
+Usage: pages.py [--check | --update] [MINI_DISPLAY]
 
 Both are made here and never by hand. With --check, this only tells whether they
-are what it would make; "cargo test" does that. Without MINI_DISPLAY, it is
+are what it would make; "cargo test" does that. With --update, as in the hook of
+each commit, it makes them only if they are not, and fails then. Without MINI_DISPLAY, it is
 built. A font with Japanese characters has to be installed to draw.
 """
 import hashlib
@@ -168,24 +169,26 @@ def differences(rows, japanese):
 
 def main():
     args = sys.argv[1:]
-    check = "--check" in args
-    program = [a for a in args if a != "--check"] or ["cargo", "run", "--quiet", "--locked", "--"]
+    check, update = "--check" in args, "--update" in args
+    program = [a for a in args if not a.startswith("--")]
+    program = program or ["cargo", "run", "--quiet", "--locked", "--"]
     rows, japanese = compose(program)
     text = README.read_text()
     new, found = re.subn(r"^!\[[^\]]*\]\(docs/pages\.png\)$", lambda _: description(), text,
                          flags=re.M)
     assert found == 1, "README.md has no line for docs/pages.png"
-    if not check:
-        write_png(PICTURE, rows)
-        README.write_text(new)
-        return
     wrong = []
-    if changed := differences(rows, japanese):
+    if (check or update) and (changed := differences(rows, japanese)):
         wrong.append(f"docs/pages.png is not what the program draws ({changed} pixels)")
-    if new != text:
+    if (check or update) and new != text:
         wrong.append("README.md does not describe docs/pages.png")
+    if wrong or not (check or update):
+        if not check:
+            write_png(PICTURE, rows)
+            README.write_text(new)
     if wrong:
-        sys.exit("\n".join(wrong) + "\nRun docs/pages.py, look at the picture, and commit both.")
+        todo = "Run docs/pages.py, look" if check else "They are made again. Look"
+        sys.exit("\n".join(wrong) + f"\n{todo} at the picture, and commit both.")
 
 
 if __name__ == "__main__":

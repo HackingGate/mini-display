@@ -102,8 +102,8 @@ principle = "single-authoritative-source"
 rule = "build-and-test"
 
 # Tests draw the pages at many sizes of a panel, and look at the result: no text is cut off,
-# the edge of a large QR code is four modules, and pixels that cannot be shared evenly are not
-# left at the right or at the bottom.
+# a QR code can be read from the picture, nothing in the header moves when a value changes, and
+# pixels that cannot be shared evenly are not left at the right or at the bottom.
 [[enforce]]
 principle = "observe-the-rendered-interface"
 rule = "build-and-test"

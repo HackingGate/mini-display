@@ -1021,6 +1021,12 @@ mod tests {
         let middle = |area: Area| area.y + area.h / 2;
         assert!(items[1].x >= items[0].right());
         assert!(items.iter().all(|i| (middle(*i) - middle(page)).abs() < 3), "{items:?} {page:?}");
+        // So are two of them, with as much above as below.
+        let two = "columns = 2\nitem = break\nitem = text | A\nitem = text | B\n\
+                   [layout]\nitem_spread = 8";
+        let (items, page) = places(30, two, (480, 320));
+        let (above, below) = (items[1].y - page.y, page.bottom() - items[2].bottom());
+        assert!(above > 20 && (above - below).abs() <= 1, "{items:?} {page:?}");
         // A dense one has the page for itself rather than modules that no phone reads.
         let (items, _) = places(130, "item = text | A\nitem = text | B", (128, 160));
         assert!(items.len() == 1 && items[0].w > 100, "{items:?}");
@@ -1030,6 +1036,74 @@ mod tests {
         small.refresh(&m);
         let problems: Vec<_> = small.problems().collect();
         assert!(!problems.is_empty() && !problems.join(" ").contains("secret"), "{problems:?}");
+    }
+
+    /// What is in the code can be read from a picture of the whole screen, at the size of any
+    /// panel that has room for it.
+    #[test]
+    fn codes_can_be_read_from_the_screen() {
+        let sizes = [(172, 320), (320, 172), (240, 240), (135, 240), (480, 320), (800, 480)];
+        for size in sizes {
+            for length in [1, 30, 60, 100] {
+                let (mut ui, m) = changed(
+                    "[ui]\npages = one\n[page.one]\nitem = qr | {x}\nitem = text | Name",
+                    size,
+                );
+                let text: String = ('!'..='z').cycle().take(length).collect();
+                m.text("x", &text);
+                ui.refresh(&m);
+                let mut out = Memory::new(size);
+                ui.draw(&mut out).unwrap();
+                // The five bits of blue.
+                let light: Vec<u8> = out.pixels.iter().map(|v| (*v as u8 & 31) << 3).collect();
+                let mut reader = quircs::Quirc::new();
+                let read = reader.identify(size.0 as usize, size.1 as usize, &light);
+                let read: Vec<_> =
+                    read.map(|code| code.unwrap().decode().map(|read| read.payload)).collect();
+                let is_read = matches!(&read[..], [Ok(one)] if one == text.as_bytes());
+                assert!(is_read, "{size:?} {length}: {read:?}");
+            }
+        }
+    }
+
+    /// What the header and the battery show changes all the time, and nothing may move for it.
+    #[test]
+    fn values_move_nothing_in_the_header() {
+        for size in [(172, 320), (240, 240), (320, 240), (480, 320), (128, 64)] {
+            for battery in ["battery.icon", "battery.number"] {
+                let (mut ui, m) =
+                    changed(&format!("[ui]\nstatus_right = {{net}} {{{battery}}} {{t}}\n"), size);
+                let mut usual = None;
+                let mut look = |net: &str, percent: u8, charging: bool, time: &str| {
+                    demo(&m, 1, Supply::Battery);
+                    let percent = f64::from(percent);
+                    m.icon("battery.icon", crate::icons::battery_level(percent, charging));
+                    m.icon("battery.number", &crate::icons::numbered(percent, charging));
+                    m.icon("net", net);
+                    m.text("t", time);
+                    ui.refresh(&m);
+                    let left = ui.header.iter().map(|e| e.area.x).min();
+                    let right = ui.header.iter().map(|e| e.area.right()).max();
+                    // Where the status starts, which is after the title.
+                    let status = ui.header[1].area.x;
+                    let now = (left, right, status, ui.body_top, ui.tight.0);
+                    let at = format!("{size:?} {net} {battery} {percent} {charging} {time}");
+                    assert_eq!(*usual.get_or_insert(now), now, "{at}");
+                };
+                for percent in 0..=100 {
+                    look("net-cable", percent, false, "11:11");
+                    look("net-cable", percent, true, "11:11");
+                }
+                for digit in '0'..='9' {
+                    look("net-cable", 50, false, &"dd:dd".replace('d', &digit.to_string()));
+                }
+                let levels = ["", "-1", "-2", "-3", "-4"];
+                for net in ["net-wifi", "net-mobile"] {
+                    levels.iter().for_each(|l| look(&format!("{net}{l}"), 50, false, "11:11"));
+                }
+                look("net-none", 50, false, "11:11");
+            }
+        }
     }
 
     /// Whatever the size of the panel, pixels that cannot be shared evenly are nowhere at the

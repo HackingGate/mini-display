@@ -67,6 +67,10 @@ tiny-skia = { version = "0.12", default-features = false, features = [
 unicode-linebreak = "0.1.5"
 usvg = { version = "0.50", default-features = false }
 
+# Reads the QR codes in pictures of the tests, as a phone would.
+[dev-dependencies]
+quircs = "0.10"
+
 [lints.rust]
 unsafe_code = "forbid"
 

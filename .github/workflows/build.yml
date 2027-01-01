@@ -98,6 +98,30 @@ jobs:
       - run: tests/lint.sh
       - run: tests/features.sh
 
+  # Mistakes planted into what a pull request changes: a test has to notice each of them.
+  mutants:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MUTANTS_TMPDIR: /tmp
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - run: tests/mutants.sh "origin/$BASE"
+        env:
+          BASE: ${{ github.base_ref }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: mutants
+          path: target/mutants.out/
+
   # Damaged input of many kinds, for a short while.
   fuzz:
     runs-on: ubuntu-latest

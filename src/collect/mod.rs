@@ -387,6 +387,32 @@ mod tests {
         assert_eq!(all.map(|b| b.name).collect::<Vec<_>>(), ["cpu", "disk", "battery", "net"]);
     }
 
+    /// While the screen is off, what collects sleeps longer, and wakes up when it is on again.
+    #[test]
+    fn collects_less_often_while_idle() {
+        let collectors = Collectors { control: Arc::new(Control::default()), threads: Vec::new() };
+        let changes = || {
+            let state = collectors.control.state();
+            (state.idle, state.idle_changes)
+        };
+        for (idle, wanted) in [(false, 0), (true, 1), (true, 1), (false, 2), (true, 3)] {
+            collectors.set_idle(idle);
+            assert_eq!(changes(), (idle, wanted));
+        }
+        let start = Instant::now();
+        assert!(collectors.control.sleep(Duration::from_millis(40)));
+        assert!(start.elapsed() >= Duration::from_millis(200));
+        // Far longer than the test would take. It may begin only after the first change.
+        let control = collectors.control.clone();
+        let sleeper = std::thread::spawn(move || control.sleep(Duration::from_secs(3600)));
+        assert!(wait_for(|| {
+            collectors.set_idle(false);
+            collectors.set_idle(true);
+            sleeper.is_finished()
+        }));
+        assert!(sleeper.join().unwrap(), "it was not told to stop");
+    }
+
     #[test]
     fn repeats_until_it_is_to_stop() {
         let control = Control::default();

@@ -381,6 +381,48 @@ fn takes_commands() {
     assert!(!socket.exists() && show(&send("next")).contains("no daemon"));
 }
 
+/// While the screen is dark, a command that turns the page only lights it, as a button does.
+#[test]
+fn turns_no_page_in_the_dark() {
+    if has_no_sockets() {
+        return eprintln!("not tested: there are no sockets here");
+    }
+    let socket = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dark");
+    let text = format!(
+        "[control]\nsocket = {}\n[screen]\nfade_in_ms = 0\nfade_out_ms = 0\n\
+         [ui]\npages = one, two\npage_seconds = 0\nslide_ms = 0\nheader = no\nstrip = no\n\
+         [page.one]\nitem = text | 1\nitem = line | color = FF0000\n\
+         [page.two]\nitem = text | 2\nitem = line | color = 00FF00\n",
+        socket.display()
+    );
+    let mut daemon = Daemon::start("turns_no_page_in_the_dark", &text, &[]);
+    let config = daemon.config.clone();
+    let send = |command: &str| {
+        let out = program(&["--send", command, "--config", config.to_str().unwrap()]);
+        assert!(out.status.success(), "{command}: {}", show(&out));
+    };
+    let shows = |color: [u8; 3]| {
+        move |all: &[Vec<u8>]| all.last().is_some_and(|p| p.chunks_exact(3).any(|p| p == color))
+    };
+    let is_dark = |all: &[Vec<u8>]| all.last().unwrap().iter().all(|v| *v == 0);
+    daemon.wait_for(shows([255, 0, 0]));
+    for command in ["next", "previous"] {
+        send("off");
+        daemon.wait_for(is_dark);
+        send(command);
+        daemon.wait_for(|all| !is_dark(all));
+        assert!(shows([255, 0, 0])(&daemon.pictures()), "{command}");
+    }
+    send("next");
+    daemon.wait_for(shows([0, 255, 0]));
+    // A page that is named is shown at once.
+    send("off");
+    daemon.wait_for(is_dark);
+    send("page one");
+    daemon.wait_for(shows([255, 0, 0]));
+    daemon.stop();
+}
+
 /// Other programs can read the metrics and the picture of a page.
 #[test]
 fn writes_to_stdout() {
