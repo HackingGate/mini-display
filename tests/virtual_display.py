@@ -3,7 +3,7 @@
 
 Usage: virtual_display.py MINI_DISPLAY
 
-Needs x86-64, QEMU, /dev/kvm, and the kernel that runs with its virtio_gpu module.
+Needs x86-64, QEMU, cpio, /dev/kvm, and the kernel that runs with its virtio_gpu module.
 """
 import json
 import os

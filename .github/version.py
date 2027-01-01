@@ -20,7 +20,7 @@ FILES = {
 
 
 def number(version):
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    if not re.fullmatch(r"(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}", version):
         sys.exit(f"{version} is not a version such as 1.0.0")
     return tuple(map(int, version.split(".")))
 

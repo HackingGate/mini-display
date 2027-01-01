@@ -45,7 +45,7 @@ repos:
         files: '^(Cargo\.lock$|README\.md$|src/|data/|docs/(examples/|pages\.))'
         stages: [pre-commit]
 
-      # Needs QEMU and /dev/kvm, which the runners of CI do not promise.
+      # Needs QEMU, cpio and /dev/kvm, which the runners of CI do not promise.
       - id: virtual-display
         name: pages come to the display of a virtual machine
         entry: sh -c 'cargo build --locked --quiet && tests/virtual_display.py target/debug/mini-display'

@@ -177,7 +177,12 @@ def samples():
             config = pathlib.Path(tmp) / "config.ini"
             config.write_text("")
             (config.parent / "conf.d").mkdir()
-            for i, sample in enumerate(re.findall(r"^```ini\n(.*?)^```", text, re.M | re.S)):
+            if name.endswith(".ini"):
+                # With the settings that are there to be taken in.
+                shown = [re.sub(r"^#(?=\w+ = )", "", text, flags=re.M)]
+            else:
+                shown = found(r"^```ini\n(.*?)^```", text, re.M | re.S)
+            for i, sample in enumerate(shown):
                 (config.parent / f"conf.d/{i:02}.ini").write_text(sample, encoding="utf-8")
             out = run("--data", DATA, "--board", "none", "--check", "--config", str(config))
             if out.returncode:
