@@ -82,6 +82,15 @@ fn external_power() {
     script("test_plugged.py", &[]);
 }
 
+/// The picture in README.md is what docs/pages.py draws with this program.
+#[test]
+fn picture_of_the_pages() {
+    let pages = source("docs/pages.py");
+    let out = Command::new("python3").arg("-B").arg(pages).args(["--check", PROGRAM]).output();
+    let out = out.unwrap();
+    assert!(out.status.success(), "{}", show(&out));
+}
+
 /// Files from conf.d count, pages join by themselves, and the user's file wins.
 #[test]
 fn drop_ins() {

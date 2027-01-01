@@ -135,10 +135,7 @@ fn collect_battery(dir: Option<&Path>, m: &Metrics) {
     let percent = number("capacity");
     put(m, "battery.percent", percent, 0, "%");
     let charges = status == "Charging";
-    let icon = percent.map_or("", |percent| {
-        let level = (percent.clamp(0.0, 100.0) as usize + 12) / 25;
-        if charges { icons::CHARGING } else { icons::BATTERY[level] }
-    });
+    let icon = percent.map_or("", |percent| icons::battery_level(percent, charges));
     m.icon("battery.icon", icon);
     let numbered = percent.map(|percent| icons::numbered(percent, charges));
     m.icon("battery.number", &numbered.unwrap_or_default());

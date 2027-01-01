@@ -13,7 +13,7 @@ mod system;
 #[cfg(feature = "collect-wifi")]
 mod wifi;
 
-pub use demo::demo;
+pub use demo::{Supply, demo};
 pub use source::PICKS;
 
 use crate::config::{COLLECT, Config};

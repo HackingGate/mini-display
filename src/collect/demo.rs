@@ -1,10 +1,68 @@
-use crate::icons::{self, BATTERY};
+use crate::icons;
 use crate::metrics::Metrics;
 use crate::words::ETHERNET;
 
+/// What the machine of the sample values runs on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Supply {
+    #[default]
+    Battery,
+    /// A battery that is nearly empty.
+    Low,
+    Charging,
+    /// External power, with a battery that does not charge.
+    Plugged,
+    /// No battery, and no charger that tells anything.
+    None,
+}
+
+impl Supply {
+    /// What can follow `--demo=`.
+    pub const NAMES: [(&str, Supply); 4] = [
+        ("plugged", Supply::Plugged),
+        ("charging", Supply::Charging),
+        ("low", Supply::Low),
+        ("none", Supply::None),
+    ];
+}
+
+fn demo_power(m: &Metrics, supply: Supply) {
+    let (percent, status, volts) = match supply {
+        Supply::Battery => (87.0, "Discharging", 7.92),
+        Supply::Plugged => (87.0, "Not charging", 7.92),
+        Supply::Charging => (44.0, "Charging", 7.68),
+        Supply::Low => (9.0, "Discharging", 6.95),
+        Supply::None => {
+            for of in ["percent", "status", "voltage", "power", "icon", "number"] {
+                m.clear(&format!("battery.{of}"));
+            }
+            for key in ["charger.online", "charger.voltage", "power.external"] {
+                m.clear(key);
+            }
+            return;
+        }
+    };
+    let charging = supply == Supply::Charging;
+    let plugged = charging || supply == Supply::Plugged;
+    m.number("battery.percent", percent, 0, "%");
+    m.word("battery.status", status);
+    m.number("battery.voltage", volts, 2, "V");
+    m.number("battery.power", 6.4, 1, "W");
+    m.icon("battery.icon", icons::battery_level(percent, charging));
+    m.icon("battery.number", &icons::numbered(percent, charging));
+    for key in ["charger.online", "power.external"] {
+        m.number(key, f64::from(u8::from(plugged)), 0, "");
+    }
+    if plugged {
+        m.number("charger.voltage", 5.03, 1, "V");
+    } else {
+        m.clear("charger.voltage");
+    }
+}
+
 /// Sample values, for screenshots and tests. The same step always gives the
 /// same values; the rates differ from step to step.
-pub fn demo(m: &Metrics, step: u32, plugged: bool) {
+pub fn demo(m: &Metrics, step: u32, supply: Supply) {
     let s = f64::from(step);
     let wave = 0.55 + 0.3 * (s * 0.21).sin() + 0.15 * (s * 0.83).sin();
     m.text("host.name", "homelab");
@@ -24,20 +82,7 @@ pub fn demo(m: &Metrics, step: u32, plugged: bool) {
     m.bytes("disk.free", 1.76e11);
     m.number("disk.percent", 25.0, 0, "%");
     m.number("fan.rpm", 2340.0, 0, "rpm");
-    m.number("battery.percent", 87.0, 0, "%");
-    m.word("battery.status", if plugged { "Not charging" } else { "Discharging" });
-    m.number("battery.voltage", 7.92, 2, "V");
-    m.number("battery.power", 6.4, 1, "W");
-    m.icon("battery.icon", BATTERY[3]);
-    m.icon("battery.number", &icons::numbered(87.0, false));
-    for key in ["charger.online", "power.external"] {
-        m.number(key, f64::from(u8::from(plugged)), 0, "");
-    }
-    if plugged {
-        m.number("charger.voltage", 5.03, 1, "V");
-    } else {
-        m.clear("charger.voltage");
-    }
+    demo_power(m, supply);
     m.text("net.uplink", "eth0");
     m.word("net.type", ETHERNET);
     m.bitrate("net.rx_rate", 212e6 * wave);
@@ -68,10 +113,15 @@ mod tests {
     #[test]
     fn gives_the_same_again() {
         let (fresh, used) = (Metrics::default(), Metrics::default());
-        demo(&fresh, 1, false);
-        for plugged in [false, true, false] {
-            demo(&used, 1, plugged);
+        demo(&fresh, 1, Supply::Battery);
+        let others = Supply::NAMES.map(|(_, supply)| supply);
+        for supply in others.into_iter().chain([Supply::Battery]) {
+            demo(&used, 1, supply);
         }
         assert_eq!(used.list(), fresh.list());
+        demo(&used, 1, Supply::None);
+        for key in ["battery.icon", "battery.percent", "power.external"] {
+            assert!(used.get(key).is_none(), "{key}");
+        }
     }
 }

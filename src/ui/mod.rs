@@ -448,7 +448,7 @@ pub fn read_anything(text: &str, data: &Path, size: (i32, i32)) -> io::Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::collect::demo;
+    use crate::collect::{Supply, demo};
     use crate::display::memory::Memory;
 
     fn data() -> std::path::PathBuf {
@@ -503,7 +503,7 @@ mod tests {
             let (mut ui, m) = ui(size);
             let mut out = Memory::new(size);
             for step in 0..24 {
-                demo(&m, step, step % 3 == 0);
+                demo(&m, step, if step % 3 == 0 { Supply::Plugged } else { Supply::Battery });
                 m.duration("uptime", u64::from(step) * 5000);
                 if step % 5 == 0 {
                     m.clear("net.ip");
@@ -614,7 +614,7 @@ mod tests {
         let size = (128, 64);
         let show = |keys: &str| {
             let (mut ui, m) = changed(&format!("[ui]\n{keys}"), size);
-            demo(&m, 1, false);
+            demo(&m, 1, Supply::Battery);
             ui.refresh(&m);
             let mut out = Memory::new(size);
             ui.draw(&mut out).unwrap();
@@ -760,7 +760,7 @@ mod tests {
         let mut ui =
             Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
         let m = Metrics::default();
-        demo(&m, 1, true);
+        demo(&m, 1, Supply::Plugged);
         m.icon("internet.icon", "net-cable");
         m.icon("battery.number", &crate::icons::numbered(100., false));
         let show = |ui: &mut Ui, time: &str| {
@@ -789,7 +789,7 @@ mod tests {
         let mut ui =
             Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
         let m = Metrics::default();
-        demo(&m, 1, true);
+        demo(&m, 1, Supply::Plugged);
         m.icon("internet.icon", "net-cable");
         let show = |ui: &mut Ui, percent, charging, time: &str| {
             m.text("t", time);
@@ -830,7 +830,7 @@ mod tests {
     #[test]
     fn restores_text_across_pages_after_a_long_network_name() {
         let (mut ui, m) = changed("[ui]\nstatus_right = 18:50", (172, 320));
-        demo(&m, 1, true);
+        demo(&m, 1, Supply::Plugged);
         let height = |ui: &mut Ui| {
             ui.refresh(&m);
             ui.screens[0].elements.last().unwrap().area.h
@@ -921,7 +921,7 @@ mod tests {
                     let (setup, m) = (Setup::parse(&config, &look), Metrics::default());
                     let safe = SafeArea::default();
                     let mut ui = Ui::new(setup, &config, look, size, safe).unwrap();
-                    demo(&m, 1, false);
+                    demo(&m, 1, Supply::Battery);
                     ui.sample(&m, true);
                     ui.refresh(&m);
                     (ui.page_count(), ui.problems().count())
@@ -1145,7 +1145,7 @@ mod tests {
         let size = (172, 320);
         // Without the clock, which can go on during the test.
         let (mut ui, m) = changed("[ui]\nstatus_right =\n", size);
-        demo(&m, 1, false);
+        demo(&m, 1, Supply::Battery);
         ui.refresh(&m);
         let mut out = Memory::new(size);
         ui.draw(&mut out).unwrap();
@@ -1202,7 +1202,7 @@ mod tests {
     #[test]
     fn keeps_the_page() {
         let (mut ui, m) = ui((320, 240));
-        demo(&m, 1, false);
+        demo(&m, 1, Supply::Battery);
         ui.refresh(&m);
         while ui.page_name() != "system" {
             ui.turn_page(1, &m, false);

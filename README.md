@@ -4,7 +4,7 @@ A status display daemon for small screens on Linux machines: single-board comput
 routers, servers, home-built devices. It shows load, temperatures, network, battery and
 whatever else you tell it to, and needs a few megabytes of memory.
 
-![Pages with sample values. Above: overview, battery with a header as on phones, a QR code for the Wi-Fi, and network. Below: the themes light and contrast, Japanese, and the traffic of today and this month](docs/pages.png)
+![Pages with sample values. Above: overview, a charging battery with a header as on phones, a QR code for the Wi-Fi, and network. Below: the theme light with a low battery, the theme contrast on external power, Japanese, and the traffic of today and this month.](docs/pages.png)
 
 - **Any Linux.** It reads what the kernel offers and needs no particular
   distribution, board or service manager.
@@ -188,8 +188,9 @@ cargo run -- --data data --demo --size 480x320 --screenshot /tmp/shots
 The tests need Python 3 as well. They feed damaged input to everything that reads files,
 commands or the kernel's answers. [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
 looks for more of it, with `mise install && cargo fuzz run pages` in `fuzz/`.
-`tests/features.sh` tests the builds that leave something out, and `docs/pages.sh` draws the
-picture at the top again. After a change to `src/display/`, run
+`tests/features.sh` tests the builds that leave something out. `docs/pages.py` draws the
+picture at the top and writes its description; a test fails when either is out of date, so
+neither is edited by hand. After a change to `src/display/`, run
 `tests/virtual_display.py target/debug/mini-display`: in a virtual machine of
 [QEMU](https://www.qemu.org), it shows pages on a display that another program held before.
 

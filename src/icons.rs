@@ -37,6 +37,12 @@ pub fn wifi(dbm: i8) -> &'static str {
     WIFI[(i32::from(dbm).div_euclid(10) + 9).clamp(0, 3) as usize]
 }
 
+/// The name of the icon of a battery that is so full, or charges.
+pub fn battery_level(percent: f64, charging: bool) -> &'static str {
+    let level = (percent.clamp(0.0, 100.0) as usize + 12) / 25;
+    if charging { CHARGING } else { BATTERY[level] }
+}
+
 /// The name of the icon of a battery with its percentage in it.
 pub fn numbered(percent: f64, charging: bool) -> String {
     let kind = if charging { CHARGE } else { "battery" };

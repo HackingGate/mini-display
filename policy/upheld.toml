@@ -87,8 +87,10 @@ rule = "build-and-test"
 principle = "backpressure"
 rule = "build-and-test"
 
-# `--locked` compares Cargo.lock with what follows from Cargo.toml. Nothing compares
-# docs/pages.png, which depends on the fonts of the machine that draws it.
+# `--locked` compares Cargo.lock with what follows from Cargo.toml. A test compares
+# docs/pages.png, and the line in README.md that describes it, with what docs/pages.py makes
+# of this program. Only the page in Japanese is left out, which depends on the fonts of the
+# machine that draws it.
 [[enforce]]
 principle = "reproducible-derived-state"
 rule = "build-and-test"
