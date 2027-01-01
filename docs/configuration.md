@@ -114,7 +114,7 @@ Pages that turn by themselves do not.
 | `theme` | | Name of a [theme](#themes), such as `light`, `contrast` or `large` |
 | `kilobyte` | `1024` | Bytes in a KB, KB in a MB and so on: `1024` or `1000` |
 | `slide_ms` | `240` | Milliseconds that a page takes to slide in, at most 5000; `0` = none |
-| `scale` | `100` | Percent by which to enlarge or shrink everything |
+| `scale` | `100` | Percent by which to enlarge or shrink everything, 10 to 1000 |
 | `language` | `auto` | Name of a [language](#languages), such as `de` or `zh_TW`. `auto` is that of the system, from `LC_ALL`, `LC_MESSAGES` or `LANG`; `en` leaves all texts as they are |
 | `font`, `font_bold` | Barlow Semi Condensed | TTF or OTF file, absolute or in `fonts`. If it cannot be used, the one that was set before it counts |
 | `font_fallback` | `auto` | Files for characters that the font lacks, such as Chinese or Japanese, separated by commas. `FILE:2` is the third font in a TTC file. `auto` asks [fontconfig](https://www.freedesktop.org/wiki/Software/fontconfig/) for an installed one, if `fc-match` exists |
@@ -370,7 +370,7 @@ And these keys say what to do with it:
 | `json` | `no` | The command or file holds JSON, which becomes [many metrics](#json) |
 | `interval` | | Seconds between runs of the command, 30 by default, or between readings of the file, by default those of [`[system]`](#system) |
 | `timeout` | `5` | Seconds until the command is killed, at most 60 |
-| `scale`, `offset`, `decimals` | `1`, `0`, `0` | Multiplies the number, adds to it, and rounds it. `scale = 1.8` and `offset = 32` make °F of °C |
+| `scale`, `offset`, `decimals` | `1`, `0`, `0` | Multiplies the number, adds to it, and rounds it to at most 9 decimals. `scale = 1.8` and `offset = 32` make °F of °C |
 | `unit` | | Shown after the value |
 | `as` | | `bytes`, `bitrate` (from bits per second) or `duration` (from seconds) chooses a unit that suits the number. `word` translates the value like any [text](#languages), and `icon` shows the [icon](#icons) of that name |
 
@@ -455,7 +455,7 @@ cannot see `/home`.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `interval` | `2` | Seconds between two readings; five times as many while the screen is off |
+| `interval` | `2` | Seconds between two readings, at most 3600; five times as many while the screen is off |
 
 ## `[collect]`
 
@@ -489,7 +489,7 @@ first. Traffic that a rule sends elsewhere does not count, and IPv6 only without
 | Key | Default | Meaning |
 |---|---|---|
 | `device` | | Names of the button devices, separated by commas, as in `/proc/bus/input/devices`; `*` stands for any text |
-| `hold_ms` | `800` | Milliseconds after which a key counts as held |
+| `hold_ms` | `800` | Milliseconds after which a key counts as held, at most 60000 |
 | `grab` | `yes` | Keep the keys from other programs, so that logind does not power off |
 | `wake_file` | | sysfs attribute that supports `poll(2)`; a value other than 0 wakes the screen |
 
@@ -605,7 +605,7 @@ bars keep to the first unit. The number keeps as many digits as it has. A transl
 | `rotation` | all | `0`, `90`, `180` or `270` |
 | `dc`, `reset` | spi | GPIO lines as `chip:line`, the chip by label or name; `reset` may be left out |
 | `speed_hz` | spi | SPI clock; default: the device tree's limit |
-| `offset_x`, `offset_y` | spi | First visible column and row of the controller, as rotated |
+| `offset_x`, `offset_y` | spi | First visible column and row of the controller, as rotated, at most 4096 |
 | `bgr` | spi, fbdev | For panels that show red as blue |
 | `mirror_x`, `mirror_y`, `invert` | spi | For panels that need them |
 | `init` | spi | Extra setup, repeatable: a command and its parameters in hex, or `delay MS` |

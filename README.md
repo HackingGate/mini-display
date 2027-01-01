@@ -192,8 +192,8 @@ looks for more of it, with `mise install && cargo fuzz run pages` in `fuzz/`.
 picture at the top and writes its description; a hook does that when you commit, so neither is
 edited by hand. `tests/mutants.sh` plants mistakes into what you changed, with
 [cargo-mutants](https://github.com/sourcefrog/cargo-mutants), and names those that no test notices. `tests/test_docs.py` compares the other documents with the sources:
-defaults, lists of files, versions, options and samples. After a change to `src/display/`, run
-`tests/virtual_display.py target/debug/mini-display`: in a virtual machine of
+defaults, lists of files, versions, options and samples. Before a push that
+changes `src/display/`, a hook runs `tests/virtual_display.py`: in a virtual machine of
 [QEMU](https://www.qemu.org), it shows pages on a display that another program held before.
 
 To release a version, run `.github/version.py 1.0.0` with its changes at standard input, one in

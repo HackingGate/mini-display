@@ -115,6 +115,34 @@ def numbers():
          [int(DEFAULTS["input"]["hold_ms"]) / 1000])
 
 
+def in_code():
+    """Where the code has a default of its own, for an empty value, it is that of default.ini."""
+    calls = []
+    for path in sorted((ROOT / "src").rglob("*.rs")):
+        code = path.read_text(encoding="utf-8").split("#[cfg(test)]\nmod tests")[0]
+        calls += re.findall(r'\b(?:int|flag)\(\s*"(\w+)",\s*"(\w+)",\s*(\w+),?\s*\)', code)
+        calls += re.findall(r'\bget\("(\w+)", "(\w+)"\)\s*\.unwrap_or\("(.*?)"\)', code)
+    assert len(calls) > 8, calls
+    for section, key, value in calls:
+        default = DEFAULTS.get(section, {}).get(key)
+        if value != "default" and default is not None:
+            same(f"the default of [{section}] {key} in src",
+                 {"true": "yes", "false": "no"}.get(value, value), default)
+
+
+def by_themselves():
+    """A hook, a workflow or the test suite runs each test, and nobody has to remember it."""
+    runners = [".pre-commit-config.yaml", "tests/program.rs", "tests/build_and_test.sh",
+               *(f".github/workflows/{p.name}" for p in ROOT.glob(".github/workflows/*.yml"))]
+    text = "".join(read(name) for name in runners)
+    tests = [p.name for p in (ROOT / "tests").iterdir() if p.suffix in (".py", ".sh")]
+    same("tests that nothing runs", sorted(name for name in tests if name not in text), [])
+    # One version of a tool, wherever it is named.
+    hook, = found(r"crate-ci/typos\n\s+rev: v(\S+)", read(".pre-commit-config.yaml"))
+    same("typos in policy/principles.toml",
+         found(r"crate-ci/typos@([\d.]+)", read("policy/principles.toml")), [hook])
+
+
 def tested():
     """README.md claims no test that is not there."""
     row, = found(r"^\| (.*) \| Built and tested for every pull request", README)
@@ -157,7 +185,7 @@ def samples():
                 wrong.append(f"samples in {name}: {out.stdout}{out.stderr}")
 
 
-for check in defaults, lists, numbers, tested, samples:
+for check in defaults, lists, numbers, in_code, by_themselves, tested, samples:
     check()
 if wrong:
     sys.exit("\n".join(wrong))

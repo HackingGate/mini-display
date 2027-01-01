@@ -101,6 +101,11 @@ jobs:
   # Mistakes planted into what a pull request changes: a test has to notice each of them.
   mutants:
     if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each takes a part of them, as the test suite runs once for every mistake.
+        part: [0/4, 1/4, 2/4, 3/4]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -113,13 +118,14 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-mutants
-      - run: tests/mutants.sh "origin/$BASE"
+      - run: tests/mutants.sh "origin/$BASE" --shard "$PART"
         env:
           BASE: ${{ github.base_ref }}
+          PART: ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: mutants
+          name: mutants-${{ strategy.job-index }}
           path: target/mutants.out/
 
   # Damaged input of many kinds, for a short while.

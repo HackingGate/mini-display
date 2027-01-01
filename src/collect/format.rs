@@ -35,7 +35,7 @@ impl Format {
             }
             whole.map(|(n, _)| n)
         };
-        let decimals = || config.int(section, "decimals", 0).clamp(0, 9) as usize;
+        let decimals = || config.int(section, "decimals", 0) as usize;
         Format {
             unit: get("unit").unwrap_or_default().to_owned(),
             scale: number("scale"),

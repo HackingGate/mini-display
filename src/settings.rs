@@ -29,7 +29,7 @@ pub fn in_effect(config: &Config) -> Value {
             set(section, key, value);
         }
     }
-    set("screen", "brightness", &config.int("screen", "brightness", 40).clamp(1, 100).to_string());
+    set("screen", "brightness", &config.int("screen", "brightness", 40).to_string());
     for key in ["timeout_ac", "timeout_battery"] {
         set("screen", key, config.get("screen", key).unwrap_or("auto"));
     }

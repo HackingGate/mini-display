@@ -227,7 +227,7 @@ impl Collectors {
     /// Starts what supplies the metrics that are `wanted`.
     pub fn start(config: &Config, metrics: &Arc<Metrics>, wanted: Wanted) -> Collectors {
         let control = Arc::new(Control::default());
-        let period = config.int("system", "interval", 2).clamp(1, 3600);
+        let period = config.int("system", "interval", 2);
         let period = Duration::from_secs(period as u64);
         let (mut read, mut tasks, mut streams) = (Vec::new(), Vec::new(), Vec::new());
         let definitions = source::definitions(config);

@@ -13,7 +13,7 @@ pub use layout::SafeArea;
 pub use page::texts;
 pub use theme::{basic as colors, sizes};
 
-use crate::config::{Config, LONGEST_SLIDE};
+use crate::config::Config;
 use crate::display::Output;
 use crate::files::Dirs;
 use crate::live::Chart;
@@ -86,7 +86,7 @@ impl Setup {
         let pages = page::parse(config, &look.words, &look.icons, &colors);
         let limits = Limits::new(config, &colors);
         let measures = Measures::new(config);
-        let slide = config.within("ui", "slide_ms", 0, LONGEST_SLIDE).unwrap_or(240);
+        let slide = config.int("ui", "slide_ms", 240);
         let slide = Duration::from_millis(slide as u64);
         let shown = |key| config.flag("ui", key, true);
         let top = Top { header: shown("header"), strip: shown("strip") };

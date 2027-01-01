@@ -20,7 +20,6 @@ const AGAIN: Duration = Duration::from_secs(10);
 /// In less time, a counter tells little about its rate.
 const SHORTEST: Duration = Duration::from_millis(500);
 /// In seconds; the longest interval.
-pub const YEAR: i64 = 365 * 24 * 3600;
 /// Every key that says where a value comes from.
 const SOURCES: [&str; 4] = ["command", "file", "from", "expression"];
 /// Which of several files counts.
@@ -310,7 +309,7 @@ impl Definition {
                  braces",
             )?)),
         };
-        let seconds = |n: i64| Duration::from_secs(n.clamp(1, YEAR) as u64);
+        let seconds = |n: i64| Duration::from_secs(n as u64);
         Ok(Some(Definition {
             key: name.to_owned(),
             source,
@@ -318,7 +317,7 @@ impl Definition {
             format: Format::new(config, section),
             rate: rate.then(Rate::default),
             interval: get("interval").map(|_| seconds(config.int(section, "interval", 30))),
-            timeout: seconds(config.int(section, "timeout", 5).min(60)),
+            timeout: seconds(config.int(section, "timeout", 5)),
             at: None,
         }))
     }
