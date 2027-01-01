@@ -1,3 +1,10 @@
+mini-display (1.0.3) trixie; urgency=medium
+
+  * More phones read QR codes: the light edge is as wide as the standard asks,
+    and all modules have the same size, unless they are smaller than 3 pixels.
+
+ -- HackingGate <i@hackinggate.com>  Fri, 01 Jan 2027 09:30:29 +0900
+
 mini-display (1.0.2) trixie; urgency=medium
 
   * The header stays on one line at any time of the day: its digits all have
