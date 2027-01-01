@@ -166,10 +166,12 @@ fn battery(font: &Font, number: &str, sign: Option<Icon>, charging: bool) -> Opt
     let middle = -high / DIGITS / 2.0;
     let digits = width(number)?;
     let after = sign.as_ref().map_or(0.0, |sign| sign.width * SIGN);
-    let two = width("00")?;
+    // Two of the widest digit: in many fonts they differ.
+    let widest = ('0'..='9').map(|c| Some(glyph(c)?.1)).try_fold(0.0, |most, w| Some(w?.max(most)));
+    let two = 2.0 * widest?;
     let inner = (two + after).max(width("100")?);
     let body = inner + 2.0 * ROOM;
-    let sign = sign.filter(|_| charging && digits <= two);
+    let sign = sign.filter(|_| charging && number != "100");
     // The digits have the room before the sign, or all of it.
     let (start, room) =
         if sign.is_some() { (ROOM + (inner - two - after) / 2.0, two) } else { (ROOM, inner) };
@@ -412,9 +414,11 @@ pub mod tests {
             ("charge:100".into(), "charge:0".into())
         );
         // It has a sign while it charges, except when it is full.
-        let shape = |name| icon(name).unwrap().parts[0].0.clone();
-        assert_ne!(shape("charge:55"), shape("battery:55"));
-        assert_eq!(shape("charge:100"), shape("battery:100"));
+        let shape = |name: &str| icon(name).unwrap().parts[0].0.clone();
+        for percent in 0..=100 {
+            let [with, without] = ["charge", "battery"].map(|k| shape(&format!("{k}:{percent}")));
+            assert_eq!(with.len() > without.len(), percent < 100, "{percent}");
+        }
         for percent in 0..=100 {
             for charging in [false, true] {
                 let icon = icon(&numbered(f64::from(percent), charging)).unwrap();
