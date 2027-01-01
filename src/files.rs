@@ -60,7 +60,8 @@ pub fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Whether a name is what the pattern says, where "*" stands for any text.
+/// Whether a name is what the pattern says, where "*" stands for any text. Not that of the
+/// `glob` library, where "?" and "[" mean something too: names can have them.
 pub fn matches(pattern: &str, name: &str) -> bool {
     let Some((start, rest)) = pattern.split_once('*') else { return pattern == name };
     let Some(mut left) = name.strip_prefix(start) else { return false };

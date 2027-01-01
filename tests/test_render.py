@@ -22,6 +22,8 @@ item = chart | | net.tx_rate | 5
 
 
 def read_png(path):
+    """Width, height and rows of a picture without filters. Only with what Python has, as the
+    tests run wherever a package is built."""
     data = path.read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
     pos, idat = 8, b""

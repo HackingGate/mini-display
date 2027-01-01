@@ -1,6 +1,9 @@
 //! INI configuration built from several files, later files overriding earlier
 //! ones key by key. A `[page.*]` or `[metric.*]` section is one unit instead: a
 //! later file that contains it replaces it whole.
+//!
+//! No library reads this: the keys of a page repeat and keep their order, and every
+//! message names the file and the line.
 use crate::collect::PICKS;
 use crate::files;
 use crate::input::code_of;
@@ -822,9 +825,7 @@ mod tests {
                 "[{name}] {key}"
             );
             // With its limit, but for those that only keep numbers from being absurd.
-            if let Type::Within(_, most) = kind
-                && *most < YEAR
-            {
+            if let Type::Within(_, most @ ..YEAR) = kind {
                 let mut rows = text.lines().filter(|line| line.contains(&format!("`{key}`")));
                 let has = |line: &str| {
                     line.split(|c: char| !c.is_ascii_digit()).any(|n| n == most.to_string())

@@ -58,6 +58,12 @@ fn watch(child: &mut Child, over: impl Fn() -> bool, most: usize) -> Option<Vec<
     Some(out)
 }
 
+/// Starts a program in a process group of its own, whose output can be read.
+fn start(command: &mut Command) -> std::io::Result<Child> {
+    let command = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    command.process_group(0).spawn()
+}
+
 /// Runs a program and returns the start of what it prints, or the reason when it failed,
 /// took longer than `timeout`, or `stopping` came true. What it wrote to stderr is no
 /// part of that: it can repeat a secret of the command. Nothing that it started is
@@ -69,13 +75,7 @@ pub fn run(
     stopping: impl Fn() -> bool,
     most: usize,
 ) -> Result<Vec<u8>, String> {
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .map_err(|e| format!("it did not start: {e}"))?;
+    let mut child = start(command).map_err(|e| format!("it did not start: {e}"))?;
     let group = Pid::from_child(&child);
     let deadline = Instant::now() + timeout;
     let out = watch(&mut child, || Instant::now() >= deadline || stopping(), most);
@@ -105,12 +105,7 @@ pub fn follow(
     mut line: impl FnMut(&[u8]),
     longest: usize,
 ) -> std::io::Result<Option<ExitStatus>> {
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()?;
+    let mut child = start(command)?;
     let group = Pid::from_child(&child);
     if let Some(mut stdout) = child.stdout.take() {
         let (mut part, mut text, mut too_long) = ([0; 4096], Vec::new(), false);

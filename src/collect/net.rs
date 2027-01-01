@@ -478,7 +478,7 @@ mod tests {
         };
         let first = hop(DEAD, 7, &[(5, &[10, 0, 0, 2])]);
         let second = hop(0, 8, &[(18, &[&[10, 0], &v6[..]].concat())]);
-        let both = [first.clone(), second.clone()].concat();
+        let both = [first, second].concat();
         assert_eq!(route(2, 0, 1, &[(9, &both)]), Some((8, 0, Some(IpAddr::from(v6)))));
         assert_eq!(route(2, 0, 1, &[(9, &both[..both.len() - 1])]), Some((0, 0, None)));
         assert_eq!(route(2, 0, 1, &[(9, &[0; 16])]), Some((0, 0, None)));

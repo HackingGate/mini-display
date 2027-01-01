@@ -476,6 +476,33 @@ mod tests {
         changed("[page.big]\nitem = big | {icon:down} | net.rx_rate\nitem = text | {net.ip}", size)
     }
 
+    /// A screen with rounded corners, and a header that is nearly full.
+    fn with_header() -> (Ui, Metrics) {
+        let mut config = defaults();
+        config.parse(
+            "test",
+            "[ui]\nlanguage = en\nfont_fallback =\n\
+             status_right = [{internet.icon} ][{battery.number} ]{t}",
+        );
+        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
+        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
+        let ui = Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
+        let m = Metrics::default();
+        demo(&m, 1, Supply::Plugged);
+        m.icon("internet.icon", "net-cable");
+        (ui, m)
+    }
+
+    /// The picture as it would be if nothing had been painted before.
+    fn painted_at_once(ui: &mut Ui) -> Memory {
+        let mut fresh = Memory::new((ui.width, ui.height));
+        let painter = Painter::new(ui.setup.colors.background);
+        let used = std::mem::replace(&mut ui.painter, painter);
+        ui.draw(&mut fresh).unwrap();
+        ui.painter = used;
+        fresh
+    }
+
     /// A short round bar leaves nothing behind when it is gone.
     #[test]
     fn paints_no_leftovers_of_a_short_bar() {
@@ -487,11 +514,7 @@ mod tests {
             m.number("cpu.percent", percent, 0, "%");
             ui.refresh(&m);
             ui.draw(&mut out).unwrap();
-            let mut fresh = Memory::new(size);
-            let painter = Painter::new(ui.setup.colors.background);
-            let used = std::mem::replace(&mut ui.painter, painter);
-            ui.draw(&mut fresh).unwrap();
-            ui.painter = used;
+            let fresh = painted_at_once(&mut ui);
             assert!(out.pixels == fresh.pixels, "{percent} %");
         }
     }
@@ -518,11 +541,7 @@ mod tests {
                 if ui.slide.is_some() {
                     continue; // the time it takes would make a difference
                 }
-                let mut fresh = Memory::new(size);
-                let painter = Painter::new(ui.setup.colors.background);
-                let used = std::mem::replace(&mut ui.painter, painter);
-                ui.draw(&mut fresh).unwrap();
-                ui.painter = used;
+                let fresh = painted_at_once(&mut ui);
                 // A curve that the edge of a painted area cuts can differ by the
                 // least that a color can. A leftover differs far more.
                 let near = |(a, b): (&u16, &u16)| {
@@ -749,19 +768,7 @@ mod tests {
     /// does not move it, and it gets a little smaller before it takes two lines.
     #[test]
     fn keeps_the_header_on_one_line() {
-        let mut config = defaults();
-        config.parse(
-            "test",
-            "[ui]\nlanguage = en\nfont_fallback =\n\
-             status_right = [{internet.icon} ][{battery.number} ]{t}",
-        );
-        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
-        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
-        let mut ui =
-            Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
-        let m = Metrics::default();
-        demo(&m, 1, Supply::Plugged);
-        m.icon("internet.icon", "net-cable");
+        let (mut ui, m) = with_header();
         m.icon("battery.number", &crate::icons::numbered(100., false));
         let show = |ui: &mut Ui, time: &str| {
             m.text("t", time);
@@ -778,19 +785,7 @@ mod tests {
 
     #[test]
     fn keeps_the_header_while_charging_and_restores_it() {
-        let mut config = defaults();
-        config.parse(
-            "test",
-            "[ui]\nlanguage = en\nfont_fallback =\n\
-             status_right = [{internet.icon} ][{battery.number} ]{t}",
-        );
-        let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
-        let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
-        let mut ui =
-            Ui::new(Setup::parse(&config, &look), &config, look, (172, 320), safe).unwrap();
-        let m = Metrics::default();
-        demo(&m, 1, Supply::Plugged);
-        m.icon("internet.icon", "net-cable");
+        let (mut ui, m) = with_header();
         let show = |ui: &mut Ui, percent, charging, time: &str| {
             m.text("t", time);
             m.icon("battery.number", &crate::icons::numbered(percent, charging));

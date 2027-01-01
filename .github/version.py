@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes a new version into every file that has it, with its changes for
-debian/changelog, from which the notes of the release are made.
+debian/changelog, from which the notes of the release are made. Debian's own "dch" is not
+on other systems.
 
 Usage: version.py VERSION <CHANGES    one change in each line
 """

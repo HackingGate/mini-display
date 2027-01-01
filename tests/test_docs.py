@@ -3,6 +3,7 @@ here, and each sample in the documents is given to the program.
 
 Usage: test_docs.py MINI_DISPLAY DATA_DIR
 """
+import configparser
 import pathlib
 import re
 import subprocess
@@ -31,14 +32,12 @@ def same(what, written, wanted):
 
 
 def settings(text):
-    sections, section = {}, {}
-    for line in text.splitlines():
-        if line.startswith("["):
-            section = sections.setdefault(line.strip("[]"), {})
-        elif "=" in line and not line.startswith("#"):
-            key, value = line.split("=", 1)
-            section[key.strip()] = value.strip()
-    return sections
+    # Pages have a key more than once. Nothing here reads those.
+    parser = configparser.ConfigParser(strict=False, interpolation=None, delimiters="=",
+                                       default_section=None)
+    parser.optionxform = str
+    parser.read_string(text)
+    return {name: dict(parser[name]) for name in parser.sections()}
 
 
 def spans(text):

@@ -23,6 +23,13 @@ allows = "| Key | Meaning |\n|---|---|\n| `a` | The size of the text |\n"
 expect = "name-it-in-every-row"
 
 [[probe]]
+id = "uphold-scan"
+path = "src/probe.rs"
+refuses = "const POLYNOMIAL: u32 = 0xEDB88320;\n"
+allows = "const RED: u32 = 0xED8832;\n"
+expect = "no-hand-written-codec"
+
+[[probe]]
 id = "trailing-whitespace"
 path = "docs/probe.md"
 refuses = "a line with a space at its end \n"

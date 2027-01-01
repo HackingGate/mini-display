@@ -188,13 +188,14 @@ cargo run -- --data data --demo --size 480x320 --screenshot /tmp/shots
 The tests need Python 3 as well. They feed damaged input to everything that reads files,
 commands or the kernel's answers. [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
 looks for more of it, with `mise install && cargo fuzz run pages` in `fuzz/`.
-`tests/features.sh` tests the builds that leave something out. `docs/pages.py` draws the
-picture at the top and writes its description; a hook does that when you commit, so neither is
-edited by hand. `tests/mutants.sh` plants mistakes into what you changed, with
-[cargo-mutants](https://github.com/sourcefrog/cargo-mutants), and names those that no test notices. `tests/test_docs.py` compares the other documents with the sources:
-defaults, lists of files, versions, options and samples. Before a push that
-changes `src/display/`, a hook runs `tests/virtual_display.py`: in a virtual machine of
-[QEMU](https://www.qemu.org), it shows pages on a display that another program held before.
+
+| Script | What it does |
+|---|---|
+| `tests/features.sh` | Tests the builds that leave something out |
+| `tests/mutants.sh` | Plants mistakes into what you changed, with [cargo-mutants](https://github.com/sourcefrog/cargo-mutants), and names those that no test notices |
+| `tests/test_docs.py` | Compares the other documents with the sources: defaults, lists of files, versions, options and samples |
+| `tests/virtual_display.py` | Shows pages on a display that another program held before, in a virtual machine of [QEMU](https://www.qemu.org). A hook runs it before a push that changes `src/display/` |
+| `docs/pages.py` | Draws the picture at the top, and writes its description. A hook runs it when you commit, so neither is edited by hand |
 
 To release a version, run `.github/version.py 1.0.0` with its changes at standard input, one in
 each line. Merge what it writes, and push the tag, such as `v1.0.0`. The

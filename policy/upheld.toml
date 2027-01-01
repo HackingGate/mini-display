@@ -108,6 +108,12 @@ rule = "build-and-test"
 principle = "observe-the-rendered-interface"
 rule = "build-and-test"
 
+# What gives away a checksum or an encoding made again. Where a library was not taken for
+# something else, the reason stands beside the code.
+[[enforce]]
+principle = "reuse-maintained-components"
+rule = "no-hand-written-codec"
+
 [[enforce]]
 principle = "chestertons-fence"
 rule = "removed-function-named"
