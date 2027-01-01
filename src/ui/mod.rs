@@ -777,12 +777,12 @@ mod tests {
     }
 
     #[test]
-    fn restores_the_page_after_charging() {
+    fn keeps_the_header_while_charging_and_restores_it() {
         let mut config = defaults();
         config.parse(
             "test",
             "[ui]\nlanguage = en\nfont_fallback =\n\
-             status_right = [{internet.icon} ][{battery.number} ]18:50",
+             status_right = [{internet.icon} ][{battery.number} ]{t}",
         );
         let look = Look::load(&mut config, &Dirs::new([data()])).unwrap();
         let safe = SafeArea { top: 10, right: 8, bottom: 8, left: 8 };
@@ -791,22 +791,25 @@ mod tests {
         let m = Metrics::default();
         demo(&m, 1, true);
         m.icon("internet.icon", "net-cable");
-        let show = |ui: &mut Ui, percent, charging| {
+        let show = |ui: &mut Ui, percent, charging, time: &str| {
+            m.text("t", time);
             m.icon("battery.number", &crate::icons::numbered(percent, charging));
             ui.refresh(&m);
             assert_eq!(ui.problems().count(), 0);
             let text = ui.screens[0].elements.last().unwrap().area.h;
             (ui.tight.0, ui.body_top, text, ui.page_count())
         };
-        let full = show(&mut ui, 100., false);
-        assert_eq!(show(&mut ui, 99., false), full);
-        // The sign of charging is wider: the header has less room.
-        let charging = show(&mut ui, 100., true);
-        assert!(charging.0 > full.0);
+        let usual = show(&mut ui, 50., false, "18:50");
+        for (percent, charging) in [(9., true), (99., true), (100., true), (100., false)] {
+            assert_eq!(show(&mut ui, percent, charging, "18:50"), usual, "{percent} {charging}");
+        }
+        // With something wider the header has less room.
+        let wide = show(&mut ui, 50., false, "18:50:00");
+        assert!(wide.0 > usual.0);
         // The header does not jump back at once, and the page follows it.
-        assert_eq!(show(&mut ui, 100., false), charging);
+        assert_eq!(show(&mut ui, 50., false, "18:50"), wide);
         ui.tight.1 -= Duration::from_secs(10);
-        assert_eq!(show(&mut ui, 100., false), full);
+        assert_eq!(show(&mut ui, 50., false, "18:50"), usual);
     }
 
     #[test]

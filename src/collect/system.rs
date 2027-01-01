@@ -137,7 +137,7 @@ fn collect_battery(dir: Option<&Path>, m: &Metrics) {
     let charges = status == "Charging";
     let icon = percent.map_or("", |percent| {
         let level = (percent.clamp(0.0, 100.0) as usize + 12) / 25;
-        if charges { icons::CHARGE } else { icons::BATTERY[level] }
+        if charges { icons::CHARGING } else { icons::BATTERY[level] }
     });
     m.icon("battery.icon", icon);
     let numbered = percent.map(|percent| icons::numbered(percent, charges));
